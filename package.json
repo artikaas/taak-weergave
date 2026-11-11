@@ -1,0 +1,7 @@
+{
+  "name": "artica-agenda",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Weekagenda voor Zoho Projects, als losse webapp met eigen Zoho-inlog (voor het globale webtabblad)",
+  "engines": { "node": ">=18" }
+}

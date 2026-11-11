@@ -1,0 +1,20 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# De app praat met de tussenserver via /api/...
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
+
+# Alleen Zoho mag deze pagina insluiten (webtabblad). Staat je portal op een eigen domein, voeg dat dan hier toe.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'self' https://*.zoho.eu https://*.zoho.com"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"

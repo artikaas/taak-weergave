@@ -1,0 +1,1548 @@
+<!doctype html>
+<html lang="nl" data-standalone>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agenda</title>
+<meta name="robots" content="noindex">
+<style>
+*{box-sizing:border-box}
+:root{
+  --bg:#ffffff; --bg-soft:#f6f6f7; --text:#202123; --muted:#606368;
+  --line:#e7e7ea; --line-strong:#d2d2d7;
+  --primary:rgb(255,100,0); --on-primary:#ffffff; --primary-soft:rgba(255,100,0,.10);
+  --card-s:58%; --card-l:91%; --card-ts:42%; --card-tl:24%;
+  --done-bg:#ececef; --done-text:#6b6b72;
+  --ok-bg:#e6f5eb; --ok-text:#1d6b38; --ok-line:#b9e0c6;
+  --shadow:0 10px 40px rgba(0,0,0,.16);
+  --col-narrow:52px; --col-min:0px; --panel-w:min(440px,44vw);
+  color-scheme:light;
+  font:normal 400 14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1c1c1e; --bg-soft:#242427; --text:#e7e7ea; --muted:#a3a3aa;
+    --line:#303034; --line-strong:#424248; --primary-soft:rgba(255,100,0,.18);
+    --card-s:26%; --card-l:23%; --card-ts:60%; --card-tl:86%;
+    --done-bg:#2b2b2e; --done-text:#9b9ba2;
+    --ok-bg:#1d3325; --ok-text:#8fd6a6; --ok-line:#2c5a3b;
+    --shadow:0 10px 40px rgba(0,0,0,.55);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1c1c1e; --bg-soft:#242427; --text:#e7e7ea; --muted:#a3a3aa;
+  --line:#303034; --line-strong:#424248; --primary-soft:rgba(255,100,0,.18);
+  --card-s:26%; --card-l:23%; --card-ts:60%; --card-tl:86%;
+  --done-bg:#2b2b2e; --done-text:#9b9ba2;
+  --ok-bg:#1d3325; --ok-text:#8fd6a6; --ok-line:#2c5a3b;
+  --shadow:0 10px 40px rgba(0,0,0,.55);
+  color-scheme:dark;
+}
+@media (max-width:760px){ :root{ --col-min:150px; } }
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);overflow:hidden;font-style:normal}
+*{font-style:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+/* ---------- Layout ---------- */
+.app{display:grid;grid-template-columns:minmax(0,1fr);height:100%}
+.app.panel-open:not(.compact){grid-template-columns:minmax(0,1fr) var(--panel-w)}
+.board{display:flex;flex-direction:column;min-width:0;min-height:0}
+
+.top{display:flex;align-items:baseline;gap:12px;padding:18px 20px 4px}
+.top h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.week-no{color:var(--muted);font-size:13px}
+
+.note.auth-note{background:var(--primary-soft);color:var(--text)}
+.note.auth-note p{margin:0 0 8px}.note.auth-note p:last-child{margin:0;display:flex;gap:8px;flex-wrap:wrap}
+.note{margin:8px 20px 0;padding:8px 12px;border-radius:6px;background:var(--bg-soft);color:var(--muted);font-size:13px}
+
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px}
+.spacer{flex:1}
+.range{font-weight:600;margin:0 4px;min-width:9ch}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--bg);height:30px;padding:0 10px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line-strong)}
+.seg button:hover{background:var(--bg-soft)}
+.seg svg{width:14px;height:14px;display:block}
+
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--line-strong);background:var(--bg);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--bg-soft)}
+.btn svg{width:14px;height:14px}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{filter:brightness(.95)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.small{height:28px;padding:0 10px;font-size:13px}
+.icon-btn{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:6px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.icon-btn:hover{background:var(--bg-soft);color:var(--text)}
+.icon-btn svg{width:16px;height:16px}
+.field{height:32px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg);padding:0 10px}
+input[type="search"].field{width:180px}
+.toggle{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;cursor:pointer}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+
+/* ---------- Weekraster ---------- */
+.grid{flex:1;min-height:0;display:grid;overflow:auto;border-top:1px solid var(--line)}
+.day{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line);padding:10px 8px 32px}
+.day:last-child{border-right:0}
+.day.is-drop{background:var(--primary-soft)}
+.day-head{display:flex;flex-direction:column;padding:2px 4px 12px;position:sticky;top:0;background:var(--bg);z-index:1}
+.day.is-drop .day-head{background:transparent}
+.dow{font-size:12px;color:var(--muted);text-transform:capitalize}
+.dnum{font-size:22px;line-height:1.2;font-weight:500}
+.is-today .dnum{color:var(--primary);font-weight:700}
+.is-today .dow{color:var(--primary)}
+.day.is-narrow{padding-inline:4px}
+.day.is-narrow .day-head{align-items:center}
+
+.card{display:flex;align-items:flex-start;gap:7px;padding:7px 8px;margin-bottom:6px;border-radius:6px;border:1px solid transparent;
+  background:hsl(var(--h) var(--card-s) var(--card-l));color:hsl(var(--h) var(--card-ts) var(--card-tl));cursor:pointer}
+.card:hover{border-color:hsl(var(--h) var(--card-ts) var(--card-tl) / .25)}
+.card{border-left:3px solid hsl(var(--h) 55% 50%)}
+.card.has-pc{background:color-mix(in srgb,var(--pc) 20%,var(--bg));color:var(--text);border-left-color:var(--pc)}
+.card.has-pc:hover{border-color:color-mix(in srgb,var(--pc) 45%,transparent);border-left-color:var(--pc)}
+.dot.has-pc{background:var(--pc)}
+.owners-dd{align-items:flex-start!important;padding:4px 0}
+.owners{display:flex;flex-wrap:wrap;align-items:center;gap:6px;position:relative;width:100%}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 3px;border-radius:14px;background:var(--bg-soft);border:1px solid var(--line);font-size:13px}
+.chip-x{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer;padding:0}
+.chip-x:hover{background:var(--line);color:var(--text)}
+.chip-x svg{width:10px;height:10px}
+.avatar.sm{width:20px;height:20px;font-size:9px}
+.picker{position:absolute;top:100%;left:0;z-index:5;margin-top:6px;width:min(300px,100%);background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow);padding:8px}
+.picker-search{width:100%;height:32px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg);padding:0 8px;margin-bottom:6px}
+.picker-list{max-height:240px;overflow:auto}
+.pick{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:6px;cursor:pointer;font-size:13px}
+.pick:hover{background:var(--bg-soft)}
+.diag{position:fixed;inset:5% 5% auto;max-height:90%;overflow:auto;z-index:40;background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:16px 18px}
+.diag h2{font-size:16px;margin:0 0 4px}
+.diag table{width:100%;border-collapse:collapse;font-size:12px}
+.diag td{border-top:1px solid var(--line);padding:6px 6px 6px 0;vertical-align:top;overflow-wrap:anywhere}
+.diag .bad{color:#c0392b;font-weight:600}
+.owner-chip{flex:none;align-self:flex-start;min-width:20px;height:20px;padding:0 4px;border-radius:10px;display:grid;place-items:center;font-size:10px;font-weight:600;background:var(--bg);color:var(--text);opacity:.85}
+.card.is-done{background:var(--done-bg);color:var(--done-text)}
+.card.is-done.has-pc{border-left-color:color-mix(in srgb,var(--pc) 45%,var(--done-bg))}
+.card.is-done .title{text-decoration:line-through;text-decoration-color:currentColor;text-decoration-thickness:1px}
+.card.is-selected{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+.card.is-dragging{opacity:.4}
+.card:has(.title:focus-visible){outline:2px solid var(--primary);outline-offset:2px}
+.check{flex:none;width:18px;height:18px;margin-top:1px;padding:0;border-radius:50%;border:1.5px solid currentColor;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;opacity:.8}
+.check svg{width:11px;height:11px;opacity:0}
+.check:hover svg{opacity:.55}
+.is-done .check{background:currentColor;opacity:1}
+.is-done .check svg{opacity:1;color:var(--done-bg)}
+.title{flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;font-size:13px;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.title:focus-visible{outline:none}
+
+.add-day{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:32px;border:1px dashed transparent;border-radius:6px;background:none;color:var(--muted);cursor:pointer;font-size:13px}
+.day:hover .add-day,.add-day:focus-visible{border-color:var(--line-strong)}
+.add-day:hover{color:var(--text);background:var(--bg-soft)}
+.add-day svg{width:13px;height:13px}
+.is-narrow .add-day span{display:none}
+
+.adder{border:1px solid var(--primary);border-radius:6px;padding:6px;background:var(--bg);margin-bottom:6px}
+.adder textarea{width:100%;border:0;background:transparent;resize:none;padding:2px 2px 6px;font-size:13px}
+.adder textarea:focus{outline:none}
+.adder select{width:100%;height:28px;border:1px solid var(--line-strong);border-radius:5px;background:var(--bg);font-size:12px;margin-bottom:6px}
+.adder-row{display:flex;gap:4px;flex-wrap:wrap}
+.adder select:disabled{color:var(--muted)}
+.adder-error{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.linkish{border:0;background:none;padding:0;color:var(--primary);cursor:pointer;font-size:12px;text-decoration:underline}
+
+.login{max-width:520px;margin:0 auto}
+.login h2{font-size:20px;margin:0 0 8px;color:var(--text)}
+.login details{margin-top:18px;text-align:left}
+.login summary{cursor:pointer;color:var(--muted)}
+.login textarea{width:100%;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg);padding:8px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.skel{height:34px;margin-bottom:6px;border-radius:6px;background:linear-gradient(90deg,var(--bg-soft) 25%,var(--line) 50%,var(--bg-soft) 75%);background-size:300% 100%;animation:shimmer 1.3s linear infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.state{grid-column:1/-1;padding:48px 20px;text-align:center;color:var(--muted)}
+.state p{margin:0 0 8px}
+
+/* ---------- Slide-over ---------- */
+.panel{display:flex;flex-direction:column;min-height:0;height:100%;background:var(--bg);border-left:1px solid var(--line)}
+.panel:not([hidden]){animation:slide .18s ease-out}
+@keyframes slide{from{transform:translateX(20px);opacity:0}}
+.app.compact .panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);z-index:20;box-shadow:var(--shadow);
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.scrim{display:none}
+.app.compact.panel-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:19}
+
+.p-head{display:flex;align-items:center;gap:4px;padding:12px 14px 12px 20px;border-bottom:1px solid var(--line)}
+.done-btn{border-color:var(--line-strong)}
+.done-btn svg{width:14px;height:14px}
+.done-btn.is-done{background:var(--ok-bg);color:var(--ok-text);border-color:var(--ok-line)}
+.p-body{flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
+.p-title{display:block;width:calc(100% + 12px);margin:0 -6px 14px;padding:4px 6px;border:1px solid transparent;border-radius:6px;background:transparent;resize:none;overflow:hidden;
+  font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em}
+.p-title:hover{border-color:var(--line)}
+.p-title:focus{outline:none;border-color:var(--primary)}
+.props{display:grid;grid-template-columns:140px minmax(0,1fr);align-items:center;gap:4px 12px;margin:0}
+.props dt{color:var(--muted);font-size:13px}
+.props dd{margin:0;min-height:34px;display:flex;align-items:center;gap:8px;min-width:0}
+.props input,.props select{height:32px;border:1px solid transparent;border-radius:6px;background:transparent;padding:0 8px;margin-left:-8px;max-width:100%}
+.props input:hover,.props select:hover{border-color:var(--line)}
+.props input:focus,.props select:focus{outline:none;border-color:var(--primary)}
+.props .proj{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{flex:none;width:10px;height:10px;border-radius:3px;background:hsl(var(--h) 60% 55%)}
+.muted{color:var(--muted)}
+.avatar{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:600;
+  background:hsl(var(--h) 45% 82%);color:hsl(var(--h) 45% 25%)}
+.p-sub{font-size:15px;font-weight:600;margin:26px 0 8px}
+.p-desc{min-height:72px;padding:8px 10px;margin:0 -10px;border:1px solid transparent;border-radius:6px;line-height:1.55;overflow-wrap:anywhere}
+.p-desc:hover{border-color:var(--line)}
+.p-desc:focus{outline:none;border-color:var(--primary)}
+.p-desc:empty::before{content:attr(data-placeholder);color:var(--muted)}
+.p-desc p{margin:0 0 .6em}
+.comments{list-style:none;margin:0;padding:0}
+.comments li{display:flex;gap:10px;padding:8px 0}
+.c-meta{font-size:13px;margin-bottom:2px}
+.c-meta b{font-weight:600}
+.c-body{overflow-wrap:anywhere}
+.c-body p{margin:0}
+.composer{display:flex;gap:8px;align-items:flex-end;padding:12px 20px;border-top:1px solid var(--line)}
+.composer textarea{flex:1;min-height:40px;max-height:140px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg);resize:vertical}
+.composer textarea:focus{outline:none;border-color:var(--primary)}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:14px;
+  padding:10px 14px;border-radius:8px;background:#26262a;color:#f2f2f4;box-shadow:var(--shadow);font-size:13px;max-width:calc(100% - 32px)}
+.toast button{border:0;background:none;color:#ffb27a;font-weight:600;cursor:pointer;padding:0}
+
+@media (max-width:760px){
+  .top{padding:14px 14px 2px}.toolbar{padding:10px 14px}.note{margin-inline:14px}
+  input[type="search"].field{width:100%}
+}
+/* Smal paneel (zoals de extensiebalk in Zoho): dagen onder elkaar */
+.app.narrow .grid{display:block}
+.app.narrow .day{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px 10px}
+.app.narrow .day-head{flex-direction:row;align-items:baseline;gap:8px;padding:0 0 8px;position:static}
+.app.narrow .dnum{font-size:15px;font-weight:600}
+.app.narrow .dow{font-size:15px}
+.app.narrow .day.is-empty .add-day{justify-content:flex-start;padding-left:4px;height:28px}
+.app.narrow .title{-webkit-line-clamp:2}
+.app.narrow .panel{width:100%}
+.app.narrow .toolbar{gap:6px}
+.app.narrow .range{min-width:0}
+.app.narrow input[type="search"].field{width:100%}
+@media (prefers-reduced-motion:reduce){ .panel{animation:none!important} }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <main class="board">
+    <header class="top">
+      <h1 id="viewTitle">Mijn taken</h1>
+      <span class="week-no" id="weekNo"></span>
+    </header>
+    <div class="note auth-note" id="authNote" role="alert" hidden>
+      <p><b>De koppeling met Zoho Projects moet worden geautoriseerd.</b> Dat is eenmalig per persoon, en opnieuw nodig na een wijziging in de rechten van de koppeling.</p>
+      <p><a class="btn small primary" id="authLink" href="#" target="_blank" rel="noopener">Koppeling autoriseren</a>
+      <button class="btn small" id="authReload">Ik heb geautoriseerd, opnieuw laden</button></p>
+    </div>
+    <p class="note" id="demoNote" hidden>Dit is een demo met voorbeeldtaken. In Zoho Projects laadt deze weergave je eigen taken.</p>
+    <div class="toolbar">
+      <button class="btn primary" id="addBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Taak toevoegen</button>
+      <div class="seg" role="group" aria-label="Week kiezen">
+        <button id="prev" aria-label="Vorige week" title="Vorige week"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+        <button id="today">Vandaag</button>
+        <button id="next" aria-label="Volgende week" title="Volgende week"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+      </div>
+      <span class="range" id="range" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <label class="toggle"><input type="checkbox" id="showDone" checked> Voltooide taken tonen</label>
+      <select class="field" id="personFilter" aria-label="Taken van"><option value="">Mijn taken</option></select>
+      <select class="field" id="projectFilter" aria-label="Filter op project"><option value="">Alle projecten</option></select>
+      <input class="field" type="search" id="search" placeholder="Zoek in deze week" aria-label="Zoek taken">
+      <button class="btn small ghost" id="diagBtn" title="Laat zien wat Zoho terugstuurt">Diagnose</button>
+      <button class="icon-btn" id="refresh" aria-label="Taken opnieuw laden" title="Opnieuw laden"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3"/></svg></button>
+    </div>
+    <div class="grid" id="grid" aria-busy="true"></div>
+  </main>
+  <aside class="panel" id="panel" aria-label="Taakdetails" hidden></aside>
+  <div class="scrim" id="scrim"></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ==========================================================================
+   CONFIG: alles wat Zoho-specifiek is staat hier en in de Live-adapter.
+   Waarden met VERIFIËREN eerst testen in een sandbox-portal.
+   ========================================================================== */
+const CONFIG = {
+  connection: 'zohoprojects',          // connectionLinkName uit plugin-manifest.json
+  perPage: 100,
+  maxPages: 20,
+  fields: {                              // VERIFIËREN: veldnamen in de V3-taak-API
+    name: 'name', description: 'description', priority: 'priority',
+    due: 'end_date', start: 'start_date'
+  },
+  statusIds: { completed: '', open: '' } // optioneel: leeg = automatisch afleiden uit geladen taken
+};
+
+const STANDALONE = document.documentElement.hasAttribute('data-standalone');   // losse webapp met eigen Zoho-inlog
+const LIVE = STANDALONE || (typeof window.zohoprojects !== 'undefined' && window.top !== window.self);
+const HUES = [150, 205, 330, 36, 265, 95, 12, 182];
+const PRIORITIES = [['none','Geen'],['low','Laag'],['medium','Gemiddeld'],['high','Hoog']];
+
+/* ---------- Helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return addDays(x, -((x.getDay() + 6) % 7)); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 864e5 + 1) / 7);
+}
+const fMonth = new Intl.DateTimeFormat('nl-NL', { month: 'long' });
+const fDow = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' });
+const fDayLong = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const fStamp = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+const hueOf = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+
+function sanitize(html) {
+  const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
+  doc.querySelectorAll('script,style,iframe,object,embed,link,meta').forEach(n => n.remove());
+  doc.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => {
+    if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name);
+  }));
+  return doc.body.firstChild.innerHTML;
+}
+
+const ICON = {
+  check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+  close: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  link: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3M7.2 4.3l1-1a2.6 2.6 0 013.6 3.6l-1 1M8.8 11.7l-1 1a2.6 2.6 0 01-3.6-3.6l1-1"/></svg>',
+  open: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4M13 3L7.5 8.5M11.5 9.5V13h-9V4.5H6"/></svg>',
+  plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>'
+};
+
+/* ---------- Normalisatie: V3 en oudere vormen naar één taakmodel ---------- */
+function toISODate(v) {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number' || /^\d{11,}$/.test(String(v))) return iso(new Date(Number(v)));
+  const s = String(v);
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})-(\d{2})-(\d{4})/); if (m) return `${m[3]}-${m[1]}-${m[2]}`;
+  return '';
+}
+/* Projectkleur: Zoho gebruikt per versie andere veldnamen, dus we proberen de bekende varianten. */
+function pickColor(o) {
+  if (!o || typeof o !== 'object') return '';
+  const c = o.color_hexcode ?? o.color_code ?? o.project_color ?? o.colour ?? o.color ?? o.layout?.color ?? '';
+  const v = typeof c === 'object' ? (c.hexcode ?? c.code ?? c.value ?? '') : String(c);
+  return /^#?[0-9a-f]{6}$/i.test(v.trim()) ? (v.trim().startsWith('#') ? v.trim() : '#' + v.trim()) : '';
+}
+function normUser(u) {
+  if (!u) return null;
+  const name = u.name ?? u.full_name ?? u.display_name ?? ([u.first_name, u.last_name].filter(Boolean).join(' ') || 'Onbekend');
+  return { id: String(u.zpuid ?? u.id ?? u.user_id ?? u.zuid ?? ''), name };
+}
+function normTask(t) {
+  const owners = t.owners_and_work?.owners ?? t.details?.owners ?? t.owners ?? (t.assignee ? [t.assignee] : []);
+  return {
+    id: String(t.id ?? t.id_string),
+    projectId: String(t.project?.id ?? t.project_id ?? ''),
+    projectName: t.project?.name ?? t.project_name ?? '',
+    projectColor: pickColor(t.project),
+    tasklist: t.tasklist?.name ?? '',
+    tasklistId: String(t.tasklist?.id ?? t.tasklist_id ?? ''),
+    name: t.name ?? '',
+    description: t.description ?? '',
+    due: toISODate(t.end_date ?? t.due_date ?? t.end_date_long),
+    start: toISODate(t.start_date ?? t.start_date_long),
+    completed: Boolean(t.completed ?? t.is_completed ?? (t.status?.is_closed_type || t.status?.type === 'closed')),
+    status: t.status?.name ?? '',
+    statusId: String(t.status?.id ?? t.status_id ?? ''),
+    priority: String(t.priority ?? 'none').toLowerCase(),
+    owners: owners.map(normUser).filter(u => u && u.id && !/^(unassigned|niet toegewezen|not assigned)$/i.test(u.name)),
+    link: t.link?.web?.url ?? t.web_url ?? '',
+    key: t.prefix ?? t.key ?? ''
+  };
+}
+function normComment(c) {
+  return {
+    id: String(c.id ?? c.id_string ?? Math.random()),
+    author: normUser(c.added_by ?? c.created_by ?? c.author ?? { name: c.added_person }) || { id: '', name: 'Onbekend' },
+    time: Date.parse(c.created_time ?? c.added_time ?? '') || Number(c.created_time_long) || null,
+    html: c.comment ?? c.content ?? ''
+  };
+}
+
+/* ---------- Autorisatie van de connection ---------- */
+function showAuthNote(url) {
+  const n = document.getElementById('authNote'); if (!n) return;
+  if (url) document.getElementById('authLink').href = url;
+  n.hidden = false;
+}
+
+/* ---------- Logboek van API-aanroepen (zichtbaar via de knop Diagnose) ---------- */
+const apiLog = [];
+function summarize(o) {
+  if (!o || typeof o !== 'object') return String(o ?? '');
+  return Object.entries(o).map(([k, v]) => Array.isArray(v) ? `${k}: ${v.length}` : (v && typeof v === 'object') ? `${k}: {${Object.keys(v).slice(0, 6).join(', ')}}` : `${k}: ${String(v).slice(0, 40)}`).join(' | ');
+}
+function logApi(type, path, body, ok, info, ms) {
+  apiLog.unshift({ time: new Date(), type, path, body: body && Object.keys(body).length ? JSON.stringify(body) : '', ok, ms, info: String(info || '').slice(0, 600) });
+  apiLog.length = Math.min(apiLog.length, 60);
+}
+
+/* ==========================================================================
+   Live-adapter: Zoho Projects JS SDK + V3 REST via de connection.
+   ========================================================================== */
+const Live = {
+  async init() {
+    await Promise.race([
+      zohoprojects.init(),
+      wait(10000).then(() => { throw new Error('Geen antwoord van Zoho Projects binnen 10 seconden. Draait deze pagina wel als extensie-widget? In een webtabblad of een los browsertabblad krijgt de widget geen toegang tot je taken.'); })
+    ]);
+    const g = k => zohoprojects.get(k).then(r => (r && typeof r === 'object' && 'data' in r) ? r.data : r);
+    const soft = (k, ms = 2500) => Promise.race([g(k).catch(() => null), wait(ms).then(() => null)]);
+    const [user, portalId, dc] = await Promise.all([g('current_user'), g('portal.id_string'), g('deployment_type')]);
+    this.user = normUser(user);
+    this.root = `https://projectsapi.zoho.${dc || 'com'}/api`;
+    this.portalId = portalId;
+    // Thema en projectcontext zijn optioneel: die laden op de achtergrond mee, zonder de start te vertragen.
+    const themePromise = soft('current_theme');
+    const contextPromise = Promise.all([soft('project.id_string'), soft('project.name')])
+      .then(([id, name]) => id && typeof id !== 'object' ? { id: String(id), name: typeof name === 'string' ? name : '' } : null);
+    return { user: this.user, themePromise, contextPromise };
+  },
+  /* Vervoer via de extensie-SDK en de connection. De losse webapp vervangt dit door een aanroep naar de eigen tussenserver. */
+  async transport({ type, url, params, body }) {
+    const res = await zohoprojects.request(url, {
+      type, parameters: params, body, headers: { 'Content-Type': 'application/json' }
+    }, CONFIG.connection);
+    let out = res?.result ?? res?.data ?? res;
+    if (typeof out === 'string') { try { out = JSON.parse(out); } catch (e) { /* laat string staan */ } }
+    return out;
+  },
+  async call(type, path, { params, body, version = 'v3' } = {}) {
+    const url = `${this.root}/${version}/portal/${this.portalId}${path}`;
+    const t0 = performance.now(); const ms = () => Math.round(performance.now() - t0);
+    let out;
+    try {
+      out = await this.transport({ type, url, version, path, params: params || {}, body: body || {} });
+    } catch (e) {
+      logApi(type, version + path, body, false, e?.message || String(e), ms());
+      throw e;
+    }
+    const unauth = out && typeof out === 'object' && out.status === false && (out.error_code || out.statusMessage || out.resumeUrl);
+    logApi(type, version + path, body, !out?.error && !unauth, out?.error ? JSON.stringify(out.error) : summarize(out), ms());
+    if (unauth) {
+      const err = new Error('De koppeling met Zoho Projects is nog niet geautoriseerd.');
+      err.code = 'UNAUTHENTICATED'; err.resumeUrl = out.resumeUrl || '';
+      showAuthNote(err.resumeUrl);
+      throw err;
+    }
+    if (out?.error) {
+      console.warn('[Agenda] Zoho API-fout', type, path, body, out.error);
+      const d = (out.error.details || [])[0] || {};
+      const parts = [out.error.title || (out.error.code ? `Fout ${out.error.code}` : 'Fout van de Zoho API'), d.field_name ? `veld ${d.field_name}` : '', d.message || out.error.message || ''].filter(Boolean);
+      const err = new Error(parts.join(', '));
+      err.code = out.error.title || String(out.error.code || ''); err.field = d.field_name || '';
+      throw err;
+    }
+    return out;
+  },
+  /* Haalt taken op voor één verantwoordelijke (of '*' voor iedereen). Met range ({from, to}) vraagt Zoho alleen
+     taken met een einddatum in die periode; zonder range (of als Zoho het datumfilter weigert) komen alle taken mee. */
+  async loadTasks(ownerId, range) {
+    const useRange = !!range && !this.noDateFilter;
+    const crit = [];
+    if (useRange) crit.push({ field_name: CONFIG.fields.due, criteria_condition: 'between', value: [range.from, range.to] });
+    if (ownerId !== '*') crit.push({ field_name: 'owner', criteria_condition: 'is', value: [ownerId || this.user.id] });
+    const params = crit.length ? { filter: JSON.stringify({ criteria: crit, pattern: crit.map((_, i) => i + 1).join(' AND ') }) } : {};
+    const all = [];
+    for (let page = 1; page <= (useRange ? 6 : CONFIG.maxPages); page++) {
+      let r;
+      try { r = await this.call('GET', '/tasks', { params: { page, per_page: CONFIG.perPage, ...params } }); }
+      catch (e) {
+        if (useRange && /INVALID|VALIDATION|FIELDS/i.test(e.code + ' ' + e.message)) {
+          console.warn('[Agenda] datumfilter geweigerd, terugval op alle taken', e);
+          this.noDateFilter = true;
+          return this.loadTasks(ownerId, null);
+        }
+        throw e;
+      }
+      all.push(...(r?.tasks || []).map(normTask));
+      if (!r?.page_info?.has_next_page) break;
+    }
+    return { tasks: all, scope: useRange ? 'week' : 'all' };
+  },
+  async loadProjects() {
+    let list = [];
+    try {
+      for (let page = 1; page <= 10; page++) {
+        const r = await this.call('GET', '/projects', { params: { page, per_page: 100 } });
+        list.push(...(r?.projects || []));
+        if (!r?.page_info?.has_next_page) break;
+      }
+    } catch (e) {
+      if (list.length) throw e;
+      const r = await this.call('GET', '/projects');
+      list = r?.projects || [];
+    }
+    if (list[0]) console.info('[Agenda] velden van een project:', Object.keys(list[0]));
+    return list.map(p => ({ id: String(p.id ?? p.id_string), name: p.name, color: pickColor(p) }));
+  },
+  pickUsers(r) {
+    const list = r?.users ?? r?.portal_users ?? r?.project_users ?? (Array.isArray(r) ? r : []);
+    return list.map(normUser).filter(u => u && u.id);
+  },
+  async loadProjectUsers(projectId) {
+    try { const l = this.pickUsers(await this.call('GET', `/projects/${projectId}/users`, { version: 'v3.1' })); if (l.length) return l; }
+    catch (e) { /* terugval hieronder */ }
+    return this.pickUsers(await this.call('GET', `/projects/${projectId}/users`, { params: { type: 1 } }));
+  },
+  async loadUsers() {
+    // Gedocumenteerd: GET /api/v3.1/portal/{id}/users. Terugval: het afgeschreven v3-endpoint met type=1 (gebruikers).
+    if (this.noPortalUsers) return [];
+    try { const l = this.pickUsers(await this.call('GET', '/users', { version: 'v3.1' })); if (l.length) return l; }
+    catch (e) {
+      // 6401 betekent: geen recht om alle portalgebruikers op te vragen. Het oude endpoint heeft hetzelfde recht nodig.
+      if (/6401|FORBIDDEN|UNAUTHORI/i.test(e.code + ' ' + e.message)) { this.noPortalUsers = true; return []; }
+    }
+    return this.pickUsers(await this.call('GET', '/users', { params: { type: 1, view_type: 1 } }));
+  },
+  async loadTasklists(projectId) {
+    const pick = r => (r?.tasklists ?? r?.task_lists ?? []).map(l => ({ id: String(l.id ?? l.id_string), name: l.name, projectId: String(l.project?.id ?? projectId) }));
+    const filter = JSON.stringify({ criteria: [{ field_name: 'project', criteria_condition: 'contains', value: [projectId], module_name: 'task' }], pattern: '1' });
+    try {
+      const l = pick(await this.call('GET', '/all-tasklists', { params: { filter, page: 1, per_page: 100 } }))
+        .filter(x => !x.projectId || x.projectId === String(projectId));
+      if (l.length) return l;
+    } catch (e) { /* terugval */ }
+    return pick(await this.call('GET', `/projects/${projectId}/tasklists`));
+  },
+  async loadTask(projectId, taskId) {
+    const r = await this.call('GET', `/projects/${projectId}/tasks/${taskId}`);
+    const raw = r?.tasks?.[0] ?? r?.task ?? (r?.id ? r : null);
+    return raw ? normTask(raw) : null;
+  },
+  toBody(patch) {
+    const f = CONFIG.fields, b = {};
+    const date = v => v ? `${v}T00:00:00.000Z` : '';          // VERIFIËREN: tijdzone
+    if ('name' in patch) b[f.name] = patch.name;
+    if ('description' in patch) b[f.description] = patch.description;
+    if ('priority' in patch) b[f.priority] = patch.priority;
+    if ('tasklistId' in patch) b.tasklist = { id: patch.tasklistId };
+    if ('due' in patch) b[f.due] = date(patch.due);
+    if ('start' in patch) b[f.start] = date(patch.start);
+    // owners en completed worden apart afgehandeld in updateTask
+    return b;
+  },
+  async updateOwners(t, owners) {
+    const before = new Set(t.owners.map(o => o.id)), after = new Set(owners.map(o => o.id));
+    const add = [...after].filter(id => !before.has(id)).map(zpuid => ({ zpuid }));
+    const remove = [...before].filter(id => !after.has(id)).map(zpuid => ({ zpuid }));
+    const change = {}; if (add.length) change.add = add; if (remove.length) change.remove = remove;
+    const variants = [
+      { owners_and_work: { owners: [change] } },
+      { owners_and_work: { owners: owners.map(o => ({ zpuid: o.id })) } }
+    ];
+    let lastErr;
+    for (const body of variants) {
+      try { return await this.call('PATCH', `/projects/${t.projectId}/tasks/${t.id}`, { body }); }
+      catch (e) { lastErr = e; if (!/INVALID|VALIDATION/i.test(e.code + ' ' + e.message)) throw e; }
+    }
+    throw lastErr;
+  },
+  async updateTask(t, patch) {
+    if (!t.projectId) throw new Error('Deze taak heeft geen bekend project, open hem in Zoho Projects.');
+    if ('owners' in patch) {
+      await this.updateOwners(t, patch.owners);
+      return this.loadTask(t.projectId, t.id).catch(() => null);
+    }
+    if ('completed' in patch) return this.setCompleted(t, patch.completed);
+    const body = this.toBody(patch);
+    const r = await this.call('PATCH', `/projects/${t.projectId}/tasks/${t.id}`, { body });
+    const raw = r?.tasks?.[0] ?? (r?.id ? r : null);
+    return raw ? normTask(raw) : null;
+  },
+  /* Afronden: Zoho zelf noemt voortgang 100 % als manier om een taak af te ronden; daarna controleren we
+     bij Zoho of de taak echt afgerond is. Heropenen: een open status die geldig is voor dit project. */
+  async setCompleted(t, closed) {
+    const path = `/projects/${t.projectId}/tasks/${t.id}`;
+    const attempts = closed
+      ? [{ completion_percentage: 100 }, ...statusCandidates(t, true).map(id => ({ status: { id } }))]
+      : [...statusCandidates(t, false).map(id => ({ status: { id } })), { completion_percentage: 0 }];
+    let lastErr;
+    for (const body of attempts) {
+      try {
+        await this.call('PATCH', path, { body });
+        const now = await this.loadTask(t.projectId, t.id);
+        if (!now) return null;
+        if (now.completed === closed) return now;
+        lastErr = new Error(closed ? 'Zoho heeft de taak niet afgerond.' : 'Zoho heeft de taak niet heropend.');
+      } catch (e) { lastErr = e; if (!/INVALID|VALIDATION/i.test(e.code + ' ' + e.message)) throw e; }
+    }
+    if (lastErr && /status/i.test(lastErr.field || '')) {
+      throw new Error(`Zoho wil voor dit project geen status van een ander project accepteren. Rond één taak in dit project zelf af in Zoho Projects en klik op vernieuwen, dan leert de agenda de juiste status. (${lastErr.message})`);
+    }
+    throw lastErr || new Error('Status wijzigen is niet gelukt.');
+  },
+  async createTask({ projectId, tasklistId, name, due, ownerId }) {
+    const iso = v => v ? `${v}T00:00:00.000Z` : undefined;
+    const me = ownerId === '' ? null : (ownerId || this.user?.id);
+    const dates = { start_date: iso(due), [CONFIG.fields.due]: iso(due) };
+    const tl = tasklistId ? { tasklist: { id: tasklistId } } : {};
+    // Volgorde: met verantwoordelijke (V3 add-vorm), met verantwoordelijke (platte vorm),
+    // zonder verantwoordelijke, zonder takenlijst, alleen vervaldatum als datum, alleen naam.
+    const variants = [
+      me && { name, ...dates, ...tl, owners_and_work: { owners: [{ add: [{ zpuid: me }] }] } },
+      me && { name, ...dates, ...tl, owners_and_work: { owners: [{ zpuid: me }] } },
+      { name, ...dates, ...tl },
+      { name, ...dates },
+      { name, [CONFIG.fields.due]: due },
+      { name }
+    ].filter(Boolean);
+    let lastErr;
+    for (const body of variants) {
+      try {
+        const r = await this.call('POST', `/projects/${projectId}/tasks`, { body });
+        const created = normTask(r?.tasks?.[0] ?? r?.task ?? r);
+        if (!created.id || created.id === 'undefined') throw new Error('Zoho gaf geen taak-ID terug');
+        const full = await this.loadTask(projectId, created.id).catch(() => null);
+        const t = full || created;
+        if (!t.projectId) t.projectId = projectId;
+        return t;
+      } catch (e) {
+        lastErr = e;
+        if (!/INVALID|VALIDATION/i.test(e.code + ' ' + e.message)) throw e;
+      }
+    }
+    throw lastErr;
+  },
+  async loadComments(t) {
+    const r = await this.call('GET', `/projects/${t.projectId}/tasks/${t.id}/comments`);
+    return (r?.comments || []).map(normComment);
+  },
+  async addComment(t, text) {
+    const r = await this.call('POST', `/projects/${t.projectId}/tasks/${t.id}/comments`, { body: { comment: text } });
+    return normComment(r?.comments?.[0] ?? r ?? { comment: esc(text) });
+  }
+};
+
+/* ==========================================================================
+   Losse webapp: eigen Zoho-inlog via de tussenserver (/api/...). Dezelfde weergave en dezelfde
+   Zoho-aanroepen als de extensie; alleen het vervoer en de inlog zijn anders.
+   ========================================================================== */
+const session = {
+  mem: '',
+  get() { try { return localStorage.getItem('agenda:session') || this.mem; } catch (e) { return this.mem; } },
+  set(v) { this.mem = v; try { localStorage.setItem('agenda:session', v); } catch (e) { /* opslag niet beschikbaar: alleen deze sessie */ } },
+  clear() { this.mem = ''; try { localStorage.removeItem('agenda:session'); } catch (e) { /* idem */ } }
+};
+const needsLogin = msg => Object.assign(new Error(msg || 'Niet ingelogd'), { code: 'NEEDS_LOGIN' });
+const Std = Object.assign(Object.create(Live), {
+  async init() {
+    if (!session.get()) throw needsLogin();
+    let res;
+    try { res = await fetch('/api/session', { headers: { Authorization: 'Bearer ' + session.get(), 'X-Agenda': '1' } }); }
+    catch (e) { throw new Error('De tussenserver is niet bereikbaar. Controleer je verbinding.'); }
+    const fresh = res.headers.get('x-session'); if (fresh) session.set(fresh);
+    if (res.status === 401) throw needsLogin();
+    if (!res.ok) {
+      let msg = ''; try { msg = (await res.json())?.error?.message || ''; } catch (e) { /* geen JSON */ }
+      throw new Error(msg || `Inloggegevens controleren is mislukt (${res.status}).`);
+    }
+    const info = await res.json();
+    this.user = normUser({ id: info.user.id, name: info.user.name });
+    this.root = info.apiRoot; this.portalId = info.portalId;
+    return { user: this.user, themePromise: Promise.resolve(null), contextPromise: Promise.resolve(null) };
+  },
+  async transport({ type, version, path, params, body }) {
+    let res;
+    try {
+      res = await fetch('/api/zoho', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.get(), 'X-Agenda': '1' },
+        body: JSON.stringify({ method: type, version, path, params, body: type === 'GET' ? undefined : body })
+      });
+    } catch (e) { throw new Error('De tussenserver is niet bereikbaar. Controleer je verbinding.'); }
+    const fresh = res.headers.get('x-session'); if (fresh) session.set(fresh);
+    if (res.status === 401 && res.headers.get('x-agenda-session') === 'invalid') {
+      if (this.onSessionLost) this.onSessionLost();
+      throw needsLogin('Je sessie is verlopen. Log opnieuw in.');
+    }
+    const text = await res.text();
+    let out; try { out = text ? JSON.parse(text) : {}; } catch (e) { out = null; }
+    if (!res.ok) {
+      // Zoho stuurt fouten plat terug; de rest van de code verwacht ze onder "error", zoals in de extensie
+      out = out && out.error ? out : { error: out && typeof out === 'object' && Object.keys(out).length ? out : { title: 'HTTP_' + res.status, message: text.slice(0, 200) } };
+    } else if (out === null) out = {};
+    return out;
+  }
+});
+
+/* ==========================================================================
+   Demo-adapter: zelfde interface, voorbeelddata in het geheugen.
+   ========================================================================== */
+const Demo = (() => {
+  const mon = mondayOf(new Date());
+  const d = n => iso(addDays(mon, n));
+  const users = [{ id: 'u1', name: 'Sanne Kuipers' }, { id: 'u2', name: 'Joris Mulder' }, { id: 'u3', name: 'Lotte Veldhuis' }];
+  const projects = [
+    { id: 'p1', name: 'Interne ontwikkeling' }, { id: 'p2', name: 'Website Fietsroute Twente' },
+    { id: 'p3', name: 'Huisstijl Bakkerij Vos' }, { id: 'p4', name: 'Beursstand Agritech' },
+    { id: 'p5', name: 'Employer branding Metaal Oost' }, { id: 'p6', name: 'Social content Q4' }
+  ];
+  const T = (id, pid, list, name, day, o = {}) => ({
+    id, projectId: pid, projectName: projects.find(p => p.id === pid).name, tasklist: list, tasklistId: pid + ':' + list, name, due: d(day), start: '',
+    completed: !!o.done, status: o.done ? 'Gesloten' : 'Open', priority: o.prio || 'none',
+    owners: [users[o.u ?? 0]], description: o.desc || '', link: '', key: ''
+  });
+  const tasks = [
+    T('t1','p3','Ontwerp','Moodboard huisstijl presenteren aan de klant',0,{prio:'high',desc:'<p>Drie richtingen laten zien, met per richting een voorbeeld op verpakking en gevelbelettering.</p>'}),
+    T('t2','p4','Offerte','Offerte beursstand nalopen op meerwerk',0),
+    T('t3','p2','UX','Wireframes routeplanner afronden',1,{prio:'medium'}),
+    T('t4','p1','Overleg','Kwartaalmeeting voorbereiden',1,{done:true}),
+    T('t5','p5','Copy','Copy vacaturepagina’s eerste versie',2,{desc:'<p>Direct en warm van toon. Drie vacatures: lasser, werkvoorbereider en planner.</p>'}),
+    T('t6','p3','Ontwerp','Feedback klant verwerken in logo',2),
+    T('t7','p6','Planning','Contentkalender december vullen',2),
+    T('t8','p5','Productie','Beschikbaarheid fotograaf checken voor shoot op locatie',2,{done:true}),
+    T('t9','p4','Ontwerp','3D-render standontwerp laten maken',3,{prio:'high'}),
+    T('t10','p1','Overleg','Teamoverleg AI-tools',3),
+    T('t11','p2','Development','Toegankelijkheidscheck homepage',3,{done:true}),
+    T('t12','p6','Strategie','Voorstel social campagne uitwerken',4,{prio:'medium'}),
+    T('t13','p1','Planning','Weekplanning bijwerken',4),
+    T('t14','p2','Development','Staging-omgeving opleveren aan klant',-3,{done:true}),
+    T('t15','p3','Ontwerp','Briefing fotograaf versturen',-1,{done:true}),
+    T('t16','p5','Copy','Interviews medewerkers uitwerken',7),
+    T('t17','p4','Productie','Drukproeven wanden controleren',8,{prio:'high'}),
+    T('t18','p2','UX','Usability-test plannen',9),
+    T('t19','p2','Development','Formulieren koppelen aan CRM',0,{u:1}),
+    T('t20','p4','Productie','Transport standbouw inplannen',1,{u:1,prio:'high'}),
+    T('t21','p6','Content','Fotoselectie december maken',2,{u:1}),
+    T('t22','p5','Copy','Teksten werkplaatsfilm aanleveren',3,{u:1,done:true}),
+    T('t23','p3','Ontwerp','Verpakkingslijn uitwerken',1,{u:2}),
+    T('t24','p1','Overleg','Retrospective sprint 12',4,{u:2}),
+    { ...T('t25','p2','UX','Contentinventarisatie nalopen',2), owners: [] },
+    { ...T('t26','p6','Planning','Fotograaf boeken voor januari',3), owners: [] }
+  ];
+  const tasklistsOf = pid => [...new Set(['Algemeen', ...tasks.filter(t => t.projectId === pid).map(t => t.tasklist)])]
+    .map(n => ({ id: pid + ':' + n, name: n }));
+  const comments = {
+    t1: [{ id: 'c1', author: users[1], time: Date.now() - 864e5 * 1.2, html: 'De verpakkingsmockups staan in de projectmap. Kun je die meenemen?' },
+         { id: 'c2', author: users[0], time: Date.now() - 864e5 * 0.8, html: 'Top, neem ik mee.' }],
+    t9: [{ id: 'c3', author: users[2], time: Date.now() - 36e5 * 5, html: 'De renderpartner kan uiterlijk donderdag leveren.' }]
+  };
+  return {
+    async init() { await wait(150); return { user: users[0] }; },
+    async loadTasks(ownerId, range) {
+      await wait(250);
+      const list = tasks.filter(t => (ownerId === '*' || t.owners.some(o => o.id === (ownerId || users[0].id))) && (!range || (t.due >= range.from && t.due <= range.to)))
+        .map(t => ({ ...t, owners: [...t.owners] }));
+      return { tasks: list, scope: range ? 'week' : 'all' };
+    },
+    async loadUsers() { await wait(80); return users; },
+    async loadTask(pid, id) { const t = tasks.find(x => x.id === id); return t ? { ...t, owners: [...t.owners] } : null; },
+    async loadTasklists(pid) { await wait(80); return tasklistsOf(pid); },
+    async loadProjects() { return projects; },
+    async loadProjectUsers() { await wait(120); return users; },
+    async updateTask(t, patch) {
+      await wait(120);
+      const src = tasks.find(x => x.id === t.id); if (src) Object.assign(src, patch, patch.owners ? { owners: [...patch.owners] } : {});
+      if ('tasklistId' in patch) { const l = tasklistsOf(t.projectId).find(x => x.id === patch.tasklistId); if (src && l) src.tasklist = l.name; return l ? { tasklist: l.name } : null; }
+      return 'completed' in patch ? { ...t, ...patch, status: patch.completed ? 'Gesloten' : 'Open' } : null;
+    },
+    async createTask({ projectId, tasklistId, name, due, ownerId }) {
+      await wait(150);
+      const p = projects.find(x => x.id === projectId);
+      const tl = tasklistsOf(projectId).find(l => l.id === tasklistId) || { id: projectId + ':Algemeen', name: 'Algemeen' };
+      const t = { id: 'n' + Date.now(), projectId, projectName: p?.name || '', tasklist: tl.name, tasklistId: tl.id, name, due, start: '', completed: false,
+        status: 'Open', priority: 'none', owners: ownerId === '' ? [] : [users.find(u => u.id === ownerId) || users[0]], description: '', link: '', key: '' };
+      tasks.push({ ...t }); return t;
+    },
+    async loadComments(t) { await wait(180); return comments[t.id] || []; },
+    async addComment(t, text) {
+      await wait(120);
+      const c = { id: 'c' + Date.now(), author: users[0], time: Date.now(), html: esc(text) };
+      (comments[t.id] ||= []).push(c); return c;
+    }
+  };
+})();
+
+/* ==========================================================================
+   State en rendering
+   ========================================================================== */
+const api = STANDALONE ? Std : LIVE ? Live : Demo;
+const app = $('#app'), grid = $('#grid'), panel = $('#panel'), toastEl = $('#toast');
+const state = {
+  weekStart: mondayOf(new Date()), tasks: [], projects: new Map(), user: null,
+  selectedId: null, filterProject: '', query: '', showDone: true, adding: null, lastProjectId: '',
+  ownerId: '', users: [], tasklists: new Map(), lastTasklist: new Map(),
+  projectsState: 'idle', projectsError: '', contextProjectId: '',
+  peopleState: 'idle', loading: false, allMode: false, firstPaint: 0, needsLogin: false
+};
+const bootT0 = performance.now();
+const isAll = () => state.ownerId === '*';
+const isNone = () => state.ownerId === '-';
+const isMine = () => !state.ownerId || state.ownerId === state.user?.id;
+const showOwnerChips = () => isAll();
+const ownerOfView = () => state.users.find(u => u.id === state.ownerId) || state.user;
+const task = id => state.tasks.find(t => t.id === id);
+
+/* Status-ID's per project afleiden uit de taken zelf: afgeronde taken leveren de
+   afgeronde status, open taken de open status. Valt terug op het hele portal. */
+const statusReg = { byProject: new Map(), any: { open: '', closed: '' } };
+function learnStatuses(list) {
+  for (const t of list) {
+    if (!t.statusId) continue;
+    if (!t.completed) t.prevOpenStatusId = t.statusId;
+    const key = t.completed ? 'closed' : 'open';
+    const p = statusReg.byProject.get(t.projectId) || { open: '', closed: '' };
+    if (!p[key]) p[key] = t.statusId;
+    statusReg.byProject.set(t.projectId, p);
+    if (!statusReg.any[key]) statusReg.any[key] = t.statusId;
+  }
+}
+/* Kandidaat-status-ID's in volgorde van betrouwbaarheid. Een status van een ander project
+   kan ongeldig zijn voor deze lay-out, dus die komt pas als laatste. */
+function statusCandidates(t, closed) {
+  const key = closed ? 'closed' : 'open';
+  const list = [
+    closed ? CONFIG.statusIds.completed : CONFIG.statusIds.open,
+    !closed && t.prevOpenStatusId,
+    statusReg.byProject.get(t.projectId)?.[key],
+    statusReg.any[key]
+  ].filter(Boolean).map(String);
+  return [...new Set(list)];
+}
+
+function addProject(id, name, color) {
+  if (!id) return;
+  if (!state.projects.has(id)) state.projects.set(id, { id, name: name || 'Project', hue: HUES[state.projects.size % HUES.length], color: color || '' });
+  else {
+    const p = state.projects.get(id);
+    if (name) p.name = name;
+    if (color) p.color = color;
+  }
+}
+function projectOf(t) { return state.projects.get(t.projectId) || { name: t.projectName || 'Zonder project', hue: 220, color: '' }; }
+const colorStyle = p => p.color ? `--h:${p.hue};--pc:${p.color}` : `--h:${p.hue}`;
+
+/* Kleine cache in de browser (alleen projecten en collega's, geen taken), zodat de volgende keer openen direct gaat. */
+const CACHE_TTL = { projects: 6 * 36e5, users: 12 * 36e5 };
+const cacheKey = n => `agenda:${n}:${LIVE ? (api.portalId || '') : 'demo'}:${state.user?.id || ''}`;
+function cacheGet(n) {
+  try {
+    const raw = localStorage.getItem(cacheKey(n)); if (!raw) return null;
+    const o = JSON.parse(raw);
+    return Date.now() - o.at < CACHE_TTL[n] && Array.isArray(o.data) && o.data.length ? o.data : null;
+  } catch (e) { return null; }
+}
+function cacheSet(n, data) { try { localStorage.setItem(cacheKey(n), JSON.stringify({ at: Date.now(), data })); } catch (e) { /* opslag niet beschikbaar */ } }
+function cacheClear() { try { Object.keys(CACHE_TTL).forEach(n => localStorage.removeItem(cacheKey(n))); } catch (e) { /* idem */ } }
+
+let projectsPromise = null;
+function ensureProjects(force) {
+  if (projectsPromise) return projectsPromise;
+  if (state.projectsState === 'done' && !force) return Promise.resolve();
+  const cached = force ? null : cacheGet('projects');
+  if (cached) {
+    cached.forEach(p => addProject(p.id, p.name, p.color));
+    state.projectsState = 'done'; fillFilter(); render();
+    return Promise.resolve();
+  }
+  state.projectsState = 'loading'; state.projectsError = '';
+  projectsPromise = (async () => {
+    try {
+      const ps = await api.loadProjects();
+      ps.forEach(p => addProject(p.id, p.name, p.color));
+      state.projectsState = 'done';
+      cacheSet('projects', ps);
+    } catch (e) {
+      console.warn('[Agenda] projecten laden mislukt', e);
+      state.projectsState = 'error'; state.projectsError = e.message;
+    }
+    fillFilter(); render();
+  })().finally(() => { projectsPromise = null; });
+  return projectsPromise;
+}
+
+async function tasklistsFor(projectId) {
+  if (!projectId) return [];
+  if (state.tasklists.has(projectId)) return state.tasklists.get(projectId);
+  let list = [];
+  try { list = await api.loadTasklists(projectId); }
+  catch (e) { console.warn('[Agenda] takenlijsten laden mislukt', e); }
+  // Takenlijsten die we al uit taken kennen aanvullen
+  for (const t of state.tasks) if (t.projectId === projectId && t.tasklistId && !list.some(l => l.id === t.tasklistId)) list.push({ id: t.tasklistId, name: t.tasklist || 'Takenlijst' });
+  state.tasklists.set(projectId, list);
+  return list;
+}
+function tasklistOptions(list, selected) {
+  return list.map(l => `<option value="${esc(l.id)}"${l.id === selected ? ' selected' : ''}>${esc(l.name)}</option>`).join('');
+}
+async function fillAdderTasklists(box) {
+  const pid = $('.adder-project', box)?.value; const sel = $('.adder-tasklist', box);
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Takenlijsten laden</option>'; sel.disabled = true;
+  const list = await tasklistsFor(pid);
+  if (!box.isConnected || $('.adder-project', box).value !== pid) return;
+  const def = state.lastTasklist.get(pid) || (list.find(l => /^(algemeen|general)/i.test(l.name)) || list[0])?.id || '';
+  sel.innerHTML = list.length ? tasklistOptions(list, def) : '<option value="">Standaard takenlijst</option>';
+  sel.disabled = !list.length;
+}
+
+/* ---------- Personen ---------- */
+function fillPeople() {
+  const sel = $('#personFilter'); const me = state.user;
+  if (document.activeElement === sel && sel.dataset.filled) { peopleFillPending = true; return; }
+  sel.dataset.filled = '1';
+  const others = state.users.filter(u => u.id !== me?.id).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  sel.innerHTML = `<option value="${esc(me?.id || '')}">Mijn taken</option><option value="-">Niet toegewezen</option><option value="*">Alle taken</option>`
+    + (others.length ? `<optgroup label="Collega’s">${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</optgroup>` : '');
+  sel.value = state.ownerId || me?.id || '';
+}
+let peopleLoading = null, peopleFillPending = false;
+function loadPeople(force) {
+  if (peopleLoading) return peopleLoading;
+  if (state.peopleState === 'done' && !force) return Promise.resolve();
+  state.peopleState = 'loading';
+  peopleLoading = (async () => {
+    const seen = new Map(state.users.map(u => [u.id, u]));
+    const cached = force ? null : cacheGet('users');
+    if (cached) cached.forEach(u => seen.set(u.id, u));
+    else {
+      try { (await api.loadUsers()).forEach(u => seen.set(u.id, u)); }
+      catch (e) { console.warn('[Agenda] gebruikers laden mislukt, terugval op projectleden', e); }
+      if (seen.size <= 1) {
+        await ensureProjects();
+        const ids = [...state.projects.keys()].slice(0, 40);
+        for (let i = 0; i < ids.length; i += 4) {
+          await Promise.all(ids.slice(i, i + 4).map(async pid => {
+            try {
+              const list = projectUsersCache.get(pid) || await api.loadProjectUsers(pid);
+              projectUsersCache.set(pid, list);
+              list.forEach(u => u?.id && seen.set(u.id, u));
+            } catch (e) { console.warn('[Agenda] projectleden laden mislukt', pid, e); }
+          }));
+        }
+      }
+    }
+    for (const t of state.tasks) for (const o of t.owners) if (o?.id && !seen.has(o.id)) seen.set(o.id, o);
+    if (state.user && !seen.has(state.user.id)) seen.set(state.user.id, state.user);
+    state.users = [...seen.values()]; fillPeople();
+    if (!cached && state.users.length > 1) cacheSet('users', state.users);
+    state.peopleState = 'done';
+  })().catch(e => { state.peopleState = 'idle'; throw e; }).finally(() => { peopleLoading = null; });
+  return peopleLoading;
+}
+const scheduleLoadPeople = () => setTimeout(() => loadPeople().catch(() => {}), 2500);
+function addOwnersFromTasks(tasks) {
+  let added = false;
+  for (const t of tasks) for (const o of t.owners) if (o?.id && !state.users.some(u => u.id === o.id)) { state.users.push(o); added = true; }
+  if (added) fillPeople();
+}
+
+function fillFilter() {
+  const sel = $('#projectFilter'), cur = sel.value;
+  const list = [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  sel.innerHTML = '<option value="">Alle projecten</option>' + list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  sel.value = cur;
+}
+
+function renderHeader() {
+  const end = addDays(state.weekStart, 6);
+  const m1 = fMonth.format(state.weekStart), m2 = fMonth.format(end);
+  const y = end.getFullYear();
+  $('#range').textContent = m1 === m2 ? `${m1} ${y}` : `${m1} / ${m2} ${y}`;
+  $('#weekNo').textContent = `Week ${isoWeek(state.weekStart)}`;
+  $('#viewTitle').textContent = isAll() ? 'Alle taken' : isNone() ? 'Niet toegewezen taken' : isMine() ? 'Mijn taken' : `Taken van ${ownerOfView()?.name || 'collega'}`;
+}
+
+function cardHTML(t) {
+  const p = projectOf(t);
+  return `<div class="card${p.color ? ' has-pc' : ''}${t.completed ? ' is-done' : ''}${t.id === state.selectedId ? ' is-selected' : ''}" draggable="true" data-id="${esc(t.id)}" style="${colorStyle(p)}">
+    <button class="check" data-act="check" aria-pressed="${t.completed}" aria-label="${t.completed ? 'Markeer als niet voltooid' : 'Markeer als voltooid'}: ${esc(t.name)}">${ICON.check}</button>
+    <button class="title" data-act="open" title="${esc(t.name)}">${esc(t.name)}</button>
+    ${showOwnerChips() && t.owners[0] ? `<span class="owner-chip" title="${esc(t.owners.map(o => o.name).join(', '))}">${esc(initials(t.owners[0].name))}</span>` : ''}
+  </div>`;
+}
+function adderHTML() {
+  const list = [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  const def = state.filterProject || state.lastProjectId || state.contextProjectId || list[0]?.id || '';
+  const projectSelect = list.length
+    ? `<select class="adder-project" aria-label="Project">${list.map(p => `<option value="${esc(p.id)}"${p.id === def ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`
+    : `<select class="adder-project" aria-label="Project" disabled><option value="">${state.projectsState === 'error' ? 'Projecten niet geladen' : 'Projecten laden'}</option></select>
+       ${state.projectsState === 'error' ? `<p class="adder-error">${esc(state.projectsError)} <button class="linkish" data-act="retry-projects">Opnieuw proberen</button></p>` : ''}`;
+  if (!list.length && state.projectsState !== 'loading' && state.projectsState !== 'error') ensureProjects();
+  return `<div class="adder">
+    <textarea rows="2" placeholder="Wat moet er gebeuren?" aria-label="Taaknaam"></textarea>
+    ${projectSelect}
+    <select class="adder-tasklist" aria-label="Takenlijst"><option value="">Takenlijsten laden</option></select>
+    <div class="adder-row"><button class="btn small primary" data-act="save-add">Toevoegen</button><button class="btn small ghost" data-act="cancel-add">Annuleren</button></div>
+  </div>`;
+}
+
+function render() {
+  if (state.needsLogin) { renderLogin(); return; }
+  const oldAdder = $('.adder', grid);
+  const keep = oldAdder ? {
+    text: $('textarea', oldAdder).value,
+    project: $('.adder-project', oldAdder)?.value || '',
+    tasklist: $('.adder-tasklist', oldAdder)?.value || '',
+    focused: oldAdder.contains(document.activeElement) ? document.activeElement.className : ''
+  } : null;
+  renderHeader();
+  const days = [...Array(7)].map((_, i) => addDays(state.weekStart, i));
+  const todayKey = iso(new Date());
+  const q = state.query.trim().toLowerCase();
+  const byDay = new Map(days.map(d => [iso(d), []]));
+  for (const t of state.tasks) {
+    if (state.filterProject && t.projectId !== state.filterProject) continue;
+    if (!state.showDone && t.completed) continue;
+    if (q && !t.name.toLowerCase().includes(q)) continue;
+    byDay.get(t.due)?.push(t);
+  }
+  const cols = days.map((d, i) => {
+    const key = iso(d), list = byDay.get(key);
+    return { d, key, list, narrow: i > 4 && !list.length && state.adding !== key };
+  });
+  const stacked = app.classList.contains('narrow');
+  if (stacked) cols.forEach(c => { c.narrow = false; });
+  grid.style.gridTemplateColumns = stacked ? '' : cols.map(c => c.narrow ? 'var(--col-narrow)' : 'minmax(var(--col-min),1fr)').join(' ');
+  const skel = ci => '<div class="skel"></div>'.repeat([2, 1, 3, 2, 1, 0, 0][ci] ?? 0);
+  grid.innerHTML = cols.map((c, ci) => `
+    <section class="day${c.key === todayKey ? ' is-today' : ''}${c.narrow ? ' is-narrow' : ''}${c.list.length ? '' : ' is-empty'}" data-date="${c.key}" aria-label="${esc(fDayLong.format(c.d))}">
+      <header class="day-head"><span class="dow">${esc((stacked ? fDayLong.format(c.d).split(' ')[0] : fDow.format(c.d)).replace('.', ''))}</span><span class="dnum">${c.d.getDate()}${stacked ? ' ' + esc(fMonth.format(c.d)) : ''}</span></header>
+      <div class="cards">${state.loading ? skel(ci) : c.list.map(cardHTML).join('')}</div>
+      ${state.adding === c.key ? adderHTML() : `<button class="add-day" data-act="add" aria-label="Taak toevoegen op ${esc(fDayLong.format(c.d))}">${ICON.plus}<span>Taak toevoegen</span></button>`}
+    </section>`).join('');
+  grid.setAttribute('aria-busy', String(!!state.loading));
+  const adder = $('.adder', grid);
+  if (adder && keep) {
+    $('textarea', adder).value = keep.text;
+    const ps = $('.adder-project', adder);
+    if (keep.project && ps && [...ps.options].some(o => o.value === keep.project)) ps.value = keep.project;
+    if (keep.tasklist) state.lastTasklist.set(ps?.value, keep.tasklist);
+    if (keep.focused) adder.getElementsByClassName(keep.focused.split(' ')[0])[0]?.focus?.();
+  }
+  if (adder) fillAdderTasklists(adder);
+  if (state.adding && state.focusAdder) { state.focusAdder = false; $('.adder textarea', grid)?.focus(); }
+}
+
+function renderMessage(html) {
+  grid.style.gridTemplateColumns = '1fr';
+  grid.innerHTML = `<div class="state">${html}</div>`;
+}
+
+/* ---------- Inloggen (alleen losse webapp) ---------- */
+function showLogin() {
+  if (!STANDALONE) return;
+  state.needsLogin = true; state.loading = false;
+  if (state.selectedId) { state.selectedId = null; app.classList.remove('panel-open'); panel.hidden = true; }
+  renderLogin();
+}
+function renderLogin() {
+  grid.style.gridTemplateColumns = '1fr';
+  grid.setAttribute('aria-busy', 'false');
+  grid.innerHTML = `<div class="state login">
+    <h2>Log in met Zoho</h2>
+    <p>Log eenmalig in met je Zoho-account. Daarna zie je je eigen taken uit Zoho Projects, en alleen wat jouw account daar mag zien.</p>
+    <p><button class="btn primary" id="loginBtn">Inloggen met Zoho</button></p>
+    <p class="muted" id="loginNote" role="status" aria-live="polite"></p>
+    <details class="login-fallback" id="loginFallback"><summary>Lukt het inloggen niet, of blijft de pop-up hangen?</summary>
+      <p class="muted">Open <a href="/api/auth-start" target="_blank" rel="noopener">de inlogpagina in een nieuw tabblad</a>, log in en kopieer de code die daarna verschijnt. Plak die hieronder.</p>
+      <textarea id="codeBox" rows="3" placeholder="Plak de inlogcode hier" aria-label="Inlogcode"></textarea>
+      <p><button class="btn small" id="codeBtn">Code gebruiken</button></p>
+    </details></div>`;
+  $('#loginBtn').onclick = openLoginWindow;
+  $('#codeBtn').onclick = () => {
+    const v = $('#codeBox').value.trim();
+    if (v.length < 40) { $('#loginNote').textContent = 'Dat lijkt geen geldige inlogcode. Kopieer de hele code.'; return; }
+    acceptSession(v);
+  };
+}
+function openLoginWindow() {
+  const w = window.open('/api/auth-start', 'agenda-login', 'width=520,height=720');
+  const note = $('#loginNote');
+  if (!w) {
+    note.textContent = 'De pop-up is geblokkeerd. Sta pop-ups toe voor deze pagina, of gebruik de optie hieronder.';
+    $('#loginFallback').open = true;
+  } else note.textContent = 'Log in via het venster dat is geopend. Dit scherm gaat daarna vanzelf verder.';
+}
+function acceptSession(blob) {
+  session.set(String(blob).trim());
+  state.needsLogin = false;
+  restart();
+}
+function restart() {
+  weekCache.clear(); inflight.clear();
+  state.projectsState = 'idle'; state.peopleState = 'idle'; state.users = []; state.tasklists.clear(); projectUsersCache.clear();
+  boot();
+}
+if (STANDALONE) {
+  Std.onSessionLost = () => showLogin();
+  window.addEventListener('message', ev => {
+    if (ev.origin !== location.origin || !ev.data || ev.data.type !== 'agenda-session' || typeof ev.data.session !== 'string') return;
+    try { ev.source && ev.source.postMessage({ type: 'agenda-ack' }, ev.origin); } catch (e) { /* venster al gesloten */ }
+    acceptSession(ev.data.session);
+  });
+}
+
+/* ---------- Taken bijwerken (optimistisch, met terugdraaien bij fouten) ---------- */
+async function updateTask(id, patch) {
+  const t = task(id); if (!t) return;
+  const prev = { ...t, owners: [...t.owners] };
+  Object.assign(t, patch);
+  if ('due' in patch) dropOtherWeeks();
+  render(); syncPanel(id);
+  try {
+    const saved = await api.updateTask(prev, patch);
+    if (saved) {
+      // Lege velden uit een API-antwoord overschrijven bekende waarden niet
+      const clean = Object.fromEntries(Object.entries(saved).filter(([, v]) => v !== '' && !(Array.isArray(v) && !v.length)));
+      Object.assign(t, clean); render(); syncPanel(id);
+    }
+  } catch (e) {
+    Object.assign(t, prev); render(); syncPanel(id);
+    toast(`Opslaan is niet gelukt. ${e.message}`);
+  }
+}
+function toggleComplete(id) {
+  const t = task(id); if (!t) return;
+  const done = !t.completed;
+  if (done && t.statusId) t.prevOpenStatusId = t.statusId;
+  updateTask(id, { completed: done });
+  if (done) toast('Taak voltooid', { label: 'Ongedaan maken', run: () => updateTask(id, { completed: false }) });
+}
+async function saveNewTask(box) {
+  const name = $('textarea', box).value.trim();
+  const projectId = $('.adder-project', box).value;
+  const tlSel = $('.adder-tasklist', box);
+  const tasklistId = tlSel && !tlSel.disabled ? tlSel.value : '';
+  const tasklistName = tasklistId ? tlSel.selectedOptions[0]?.textContent : '';
+  if (!name) { $('textarea', box).focus(); return; }
+  if (!projectId) { toast('Kies eerst een project voor deze taak.'); return; }
+  const due = state.adding; state.lastProjectId = projectId;
+  if (tasklistId) state.lastTasklist.set(projectId, tasklistId);
+  const owner = isNone() ? null : (isAll() ? state.user : ownerOfView());
+  const temp = { id: 'tmp' + Date.now(), projectId, projectName: state.projects.get(projectId)?.name || '', tasklist: tasklistName, tasklistId, name, due, start: '',
+    completed: false, status: 'Open', priority: 'none', owners: owner ? [owner] : [], description: '', link: '', key: '' };
+  state.tasks.push(temp); state.adding = null; render();
+  try {
+    const created = await api.createTask({ projectId, tasklistId, name, due, ownerId: owner ? owner.id : '' });
+    if (!created.tasklist && tasklistName) created.tasklist = tasklistName;
+    // Alleen gevulde velden overnemen, zodat naam, datum en takenlijst nooit leeg worden
+    const clean = Object.fromEntries(Object.entries(created).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
+    Object.assign(temp, clean); render();
+    if (LIVE && owner && !temp.owners.length) toast('Taak aangemaakt, maar zonder verantwoordelijke. Wijs jezelf toe in het detailpaneel, anders verdwijnt hij na verversen uit je agenda.');
+  } catch (e) {
+    const at = state.tasks.indexOf(temp); if (at >= 0) state.tasks.splice(at, 1);
+    render();
+    toast(`Taak toevoegen is niet gelukt. ${e.message}`);
+  }
+}
+
+/* ---------- Slide-over ---------- */
+function openTask(id) {
+  state.selectedId = id; state.adding = null;
+  app.classList.add('panel-open'); panel.hidden = false;
+  render(); renderPanel();
+  $('.p-title', panel)?.focus();
+}
+function closePanel() {
+  const id = state.selectedId;
+  state.selectedId = null; app.classList.remove('panel-open'); panel.hidden = true;
+  render();
+  grid.querySelector(`.card[data-id="${CSS.escape(id || '')}"] .title`)?.focus();
+}
+function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+
+function renderPanel() {
+  const t = task(state.selectedId);
+  if (!t) { closePanel(); return; }
+  const p = projectOf(t);
+  const owner = t.owners[0];
+  panel.innerHTML = `
+    <div class="p-head">
+      <button class="btn done-btn${t.completed ? ' is-done' : ''}" data-act="toggle" aria-pressed="${t.completed}">${ICON.check}<span>${t.completed ? 'Voltooid' : 'Markeer als voltooid'}</span></button>
+      <span class="spacer"></span>
+      ${t.link ? `<button class="icon-btn" data-act="copy" aria-label="Link kopiëren" title="Link kopiëren">${ICON.link}</button>
+      <a class="icon-btn" href="${esc(t.link)}" target="_blank" rel="noopener" aria-label="Openen in Zoho Projects" title="Openen in Zoho Projects">${ICON.open}</a>` : ''}
+      <button class="icon-btn" data-act="close" aria-label="Sluiten" title="Sluiten (Esc)">${ICON.close}</button>
+    </div>
+    <div class="p-body">
+      <textarea class="p-title" rows="1" aria-label="Taaknaam">${esc(t.name)}</textarea>
+      <dl class="props">
+        <dt>Verantwoordelijke</dt>
+        <dd class="owners-dd"><div class="owners" id="owners">${ownersHTML(t)}</div></dd>
+        <dt>Vervaldatum</dt><dd><input type="date" data-field="due" value="${esc(t.due)}" aria-label="Vervaldatum"></dd>
+        <dt>Startdatum</dt><dd><input type="date" data-field="start" value="${esc(t.start)}" aria-label="Startdatum"></dd>
+        <dt>Prioriteit</dt><dd><select data-field="priority" aria-label="Prioriteit">${PRIORITIES.map(([v, l]) => `<option value="${v}"${v === t.priority ? ' selected' : ''}>${l}</option>`).join('')}</select></dd>
+        <dt>Status</dt><dd class="p-status">${esc(t.status || (t.completed ? 'Voltooid' : 'Open'))}</dd>
+        <dt>Project</dt><dd><span class="dot${p.color ? ' has-pc' : ''}" style="${colorStyle(p)}" aria-hidden="true"></span><span class="proj">${esc(p.name)}</span></dd>
+        <dt>Takenlijst</dt><dd><select data-field="tasklist" aria-label="Takenlijst"><option value="${esc(t.tasklistId)}">${esc(t.tasklist || 'Standaard takenlijst')}</option></select></dd>
+      </dl>
+      <h2 class="p-sub">Beschrijving</h2>
+      <div class="p-desc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Beschrijving" data-placeholder="Waar gaat deze taak over?">${sanitize(t.description)}</div>
+      <h2 class="p-sub">Reacties</h2>
+      <ol class="comments" aria-live="polite"><li class="muted">Reacties laden</li></ol>
+    </div>
+    <div class="composer">
+      <textarea rows="2" placeholder="Schrijf een reactie" aria-label="Reactie"></textarea>
+      <button class="btn primary small" data-act="comment">Plaatsen</button>
+    </div>`;
+  autosize($('.p-title', panel));
+  loadComments(t);
+  loadOwners(t);
+  tasklistsFor(t.projectId).then(list => {
+    if (state.selectedId !== t.id || !list.length) return;
+    const sel = $('[data-field="tasklist"]', panel); if (!sel) return;
+    sel.innerHTML = tasklistOptions(list, t.tasklistId);
+  });
+}
+function syncPanel(id) {
+  if (state.selectedId !== id || panel.hidden) return;
+  const t = task(id); if (!t) return;
+  const btn = $('[data-act="toggle"]', panel);
+  if (btn) {
+    btn.classList.toggle('is-done', t.completed); btn.setAttribute('aria-pressed', t.completed);
+    $('span', btn).textContent = t.completed ? 'Voltooid' : 'Markeer als voltooid';
+  }
+  const due = $('[data-field="due"]', panel); if (due && document.activeElement !== due) due.value = t.due;
+  const st = $('.p-status', panel); if (st) st.textContent = t.status || (t.completed ? 'Voltooid' : 'Open');
+}
+function commentHTML(c) {
+  return `<li><span class="avatar" style="--h:${hueOf(c.author.name)}" aria-hidden="true">${esc(initials(c.author.name))}</span>
+    <div><div class="c-meta"><b>${esc(c.author.name)}</b> <span class="muted">${c.time ? esc(fStamp.format(new Date(c.time))) : ''}</span></div>
+    <div class="c-body">${sanitize(c.html)}</div></div></li>`;
+}
+async function loadComments(t) {
+  const list = $('.comments', panel);
+  try {
+    const items = await api.loadComments(t);
+    if (state.selectedId !== t.id) return;
+    list.innerHTML = items.length ? items.map(commentHTML).join('') : '<li class="muted">Nog geen reacties.</li>';
+  } catch (e) {
+    if (state.selectedId === t.id) list.innerHTML = `<li class="muted">Reacties laden is niet gelukt. ${esc(e.message)}</li>`;
+  }
+}
+function ownersHTML(t) {
+  const chips = t.owners.map(o => `<span class="chip"><span class="avatar sm" style="--h:${hueOf(o.name)}" aria-hidden="true">${esc(initials(o.name))}</span>${esc(o.name)}<button class="chip-x" data-act="owner-remove" data-id="${esc(o.id)}" aria-label="${esc(o.name)} verwijderen">${ICON.close}</button></span>`).join('');
+  return `${chips || '<span class="muted">Niet toegewezen</span>'}<button class="btn small ghost" data-act="owner-pick" aria-expanded="false">${ICON.plus}Persoon</button>
+    <div class="picker" hidden><input type="search" class="picker-search" placeholder="Zoek collega" aria-label="Zoek collega"><div class="picker-list" role="listbox" aria-multiselectable="true"><p class="muted">Collega’s laden</p></div></div>`;
+}
+const projectUsersCache = new Map();
+async function candidatesFor(t) {
+  const seen = new Map();
+  if (!projectUsersCache.has(t.projectId)) {
+    try { projectUsersCache.set(t.projectId, await api.loadProjectUsers(t.projectId)); }
+    catch (e) { console.warn('[Agenda] projectleden laden mislukt', e); projectUsersCache.set(t.projectId, []); }
+  }
+  projectUsersCache.get(t.projectId).forEach(u => seen.set(u.id, u));
+  if (!seen.size) state.users.forEach(u => seen.set(u.id, u));
+  t.owners.forEach(u => seen.set(u.id, u));
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+}
+async function fillPicker(t) {
+  const box = $('.picker', panel); if (!box) return;
+  const list = await candidatesFor(t);
+  if (state.selectedId !== t.id) return;
+  const q = ($('.picker-search', box).value || '').toLowerCase();
+  const ids = new Set(t.owners.map(o => o.id));
+  const shown = list.filter(u => !q || u.name.toLowerCase().includes(q));
+  $('.picker-list', box).innerHTML = shown.length
+    ? shown.map(u => `<label class="pick"><input type="checkbox" value="${esc(u.id)}"${ids.has(u.id) ? ' checked' : ''}><span class="avatar sm" style="--h:${hueOf(u.name)}" aria-hidden="true">${esc(initials(u.name))}</span>${esc(u.name)}</label>`).join('')
+    : `<p class="muted">${list.length ? 'Geen collega gevonden.' : 'Geen collega’s gevonden voor dit project. Open Diagnose voor de foutmelding.'}</p>`;
+  box._list = list;
+}
+async function setOwners(t, owners) {
+  await updateTask(t.id, { owners });
+  if (state.selectedId === t.id) { const wrap = $('#owners', panel); const open = !$('.picker', wrap)?.hidden; wrap.innerHTML = ownersHTML(task(t.id) || t); if (open) { $('.picker', wrap).hidden = false; fillPicker(task(t.id) || t); } }
+  if (!isAll() && !isNone() && t.owners && !owners.some(o => o.id === (state.ownerId || state.user?.id))) toast('De taak staat niet meer in deze weergave na verversen, omdat de persoon niet meer verantwoordelijk is.');
+}
+async function loadOwners(t) { candidatesFor(t); }
+async function postComment() {
+  const t = task(state.selectedId); const box = $('.composer textarea', panel);
+  const text = box.value.trim(); if (!t || !text) return;
+  box.value = '';
+  try {
+    const c = await api.addComment(t, text);
+    const list = $('.comments', panel);
+    if (list.querySelector(':scope > li.muted')) list.innerHTML = '';
+    list.insertAdjacentHTML('beforeend', commentHTML(c));
+  } catch (e) { box.value = text; toast(`Reactie plaatsen is niet gelukt. ${e.message}`); }
+}
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg, action) {
+  toastEl.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
+  toastEl.hidden = false;
+  if (action) $('button', toastEl).onclick = () => { toastEl.hidden = true; action.run(); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, 5000);
+}
+
+/* ==========================================================================
+   Events
+   ========================================================================== */
+grid.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); const card = e.target.closest('.card');
+  const act = el?.dataset.act;
+  if (act === 'check') { toggleComplete(card.dataset.id); return; }
+  if (act === 'add') { state.adding = e.target.closest('.day').dataset.date; state.focusAdder = true; render(); return; }
+  if (act === 'cancel-add') { state.adding = null; render(); return; }
+  if (act === 'retry-projects') { ensureProjects(true); return; }
+  if (act === 'save-add') { saveNewTask(e.target.closest('.adder')); return; }
+  if (card) openTask(card.dataset.id);
+});
+grid.addEventListener('change', e => { if (e.target.matches('.adder-project')) fillAdderTasklists(e.target.closest('.adder')); });
+grid.addEventListener('keydown', e => {
+  if (e.target.matches('.adder textarea') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveNewTask(e.target.closest('.adder')); }
+});
+
+/* Slepen naar een andere dag past de vervaldatum aan */
+let dragId = null;
+grid.addEventListener('dragstart', e => {
+  const c = e.target.closest?.('.card'); if (!c) return;
+  dragId = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId);
+  c.classList.add('is-dragging');
+});
+grid.addEventListener('dragend', () => { dragId = null; grid.querySelectorAll('.is-dragging,.is-drop').forEach(n => n.classList.remove('is-dragging', 'is-drop')); });
+grid.addEventListener('dragover', e => {
+  const day = e.target.closest('.day'); if (!day || !dragId) return;
+  e.preventDefault();
+  grid.querySelectorAll('.is-drop').forEach(n => n !== day && n.classList.remove('is-drop'));
+  day.classList.add('is-drop');
+});
+grid.addEventListener('drop', e => {
+  const day = e.target.closest('.day'); if (!day || !dragId) return;
+  e.preventDefault();
+  const id = dragId, t = task(id); dragId = null;
+  if (t && t.due !== day.dataset.date) updateTask(id, { due: day.dataset.date });
+  else render();
+});
+
+panel.addEventListener('click', e => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  const t = task(state.selectedId);
+  if (act === 'close') closePanel();
+  if (act === 'toggle' && t) toggleComplete(t.id);
+  if (act === 'comment') postComment();
+  if (act === 'owner-pick' && t) {
+    const box = $('.picker', panel); box.hidden = !box.hidden;
+    e.target.closest('[data-act]').setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden) { fillPicker(t); $('.picker-search', box).focus(); }
+  }
+  if (act === 'owner-remove' && t) {
+    const id = e.target.closest('[data-act]').dataset.id;
+    setOwners(t, t.owners.filter(o => o.id !== id));
+  }
+  if (act === 'copy' && t) navigator.clipboard?.writeText(t.link).then(() => toast('Link gekopieerd'), () => toast('Kopiëren is in dit venster niet toegestaan.'));
+});
+panel.addEventListener('input', e => {
+  if (e.target.matches('.p-title')) autosize(e.target);
+  if (e.target.matches('.picker-search')) { const t = task(state.selectedId); if (t) fillPicker(t); }
+});
+panel.addEventListener('keydown', e => {
+  if (e.target.matches('.p-title') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+  if (e.target.matches('.composer textarea') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); postComment(); }
+});
+panel.addEventListener('focusout', e => {
+  const t = task(state.selectedId); if (!t) return;
+  if (e.target.matches('.p-title')) {
+    const v = e.target.value.trim();
+    if (!v) { e.target.value = t.name; return; }
+    if (v !== t.name) updateTask(t.id, { name: v });
+  }
+  if (e.target.matches('.p-desc')) {
+    const html = e.target.innerHTML.trim();
+    if (html !== sanitize(t.description).trim()) updateTask(t.id, { description: html });
+  }
+});
+panel.addEventListener('change', e => {
+  const t = task(state.selectedId); if (!t) return;
+  const f = e.target.dataset.field;
+  if (f === 'due' || f === 'start' || f === 'priority') updateTask(t.id, { [f]: e.target.value });
+  if (f === 'tasklist' && e.target.value && e.target.value !== t.tasklistId) {
+    updateTask(t.id, { tasklistId: e.target.value, tasklist: e.target.selectedOptions[0]?.textContent || '' });
+  }
+  if (e.target.matches('.pick input[type="checkbox"]')) {
+    const list = $('.picker', panel)._list || [];
+    const u = list.find(x => x.id === e.target.value); if (!u) return;
+    const owners = e.target.checked ? [...t.owners.filter(o => o.id !== u.id), u] : t.owners.filter(o => o.id !== u.id);
+    setOwners(t, owners);
+  }
+});
+
+$('#scrim').addEventListener('click', closePanel);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (state.adding) { state.adding = null; render(); return; }
+  if (!panel.hidden) closePanel();
+});
+function goWeek(d) { if (state.selectedId) closePanel(); state.weekStart = d; state.adding = null; loadWeek({ debounce: true }); }
+$('#prev').onclick = () => goWeek(addDays(state.weekStart, -7));
+$('#next').onclick = () => goWeek(addDays(state.weekStart, 7));
+$('#today').onclick = () => goWeek(mondayOf(new Date()));
+$('#addBtn').onclick = () => {
+  const today = iso(new Date()), start = iso(state.weekStart), end = iso(addDays(state.weekStart, 6));
+  state.adding = today >= start && today <= end ? today : start; state.focusAdder = true; render();
+};
+$('#projectFilter').onchange = e => { state.filterProject = e.target.value; render(); };
+$('#personFilter').onchange = e => {
+  state.ownerId = e.target.value || state.user?.id || '';
+  state.adding = null;
+  if (state.selectedId) closePanel();
+  loadWeek();
+};
+// Collega's pas laden als je de lijst echt gebruikt (als dat niet al op de achtergrond gebeurd is)
+['pointerdown', 'focus'].forEach(ev => $('#personFilter').addEventListener(ev, () => loadPeople().catch(() => {})));
+$('#personFilter').addEventListener('blur', () => { if (peopleFillPending) { peopleFillPending = false; fillPeople(); } });
+$('#search').oninput = e => { state.query = e.target.value; render(); };
+$('#showDone').onchange = e => { state.showDone = e.target.checked; render(); };
+$('#refresh').onclick = () => { weekCache.clear(); inflight.clear(); loadWeek({ force: true }); ensureProjects(true); };
+$('#authReload').onclick = () => {
+  $('#authNote').hidden = true;
+  weekCache.clear(); inflight.clear(); cacheClear();
+  state.projectsState = 'idle'; state.peopleState = 'idle'; state.tasklists.clear(); projectUsersCache.clear();
+  loadWeek({ force: true }); ensureProjects(true); scheduleLoadPeople();
+};
+$('#diagBtn').onclick = () => {
+  document.querySelector('.diag')?.remove();
+  const box = document.createElement('div'); box.className = 'diag'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Diagnose');
+  const rows = apiLog.map(l => `<tr><td>${esc(l.time.toLocaleTimeString('nl-NL'))}</td><td>${esc(l.type)}</td><td>${esc(l.path)}</td><td class="${l.ok ? '' : 'bad'}">${l.ok ? 'ok' : 'fout'}</td><td>${l.ms != null ? l.ms + ' ms' : ''}</td><td>${esc(l.info)}${l.body ? `<br><span class="muted">${esc(l.body)}</span>` : ''}</td></tr>`).join('');
+  box.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h2 style="flex:1">Diagnose</h2>${STANDALONE ? '<button class="btn small" id="diagLogout">Uitloggen</button>' : ''}<button class="btn small" id="diagCopy">Kopiëren</button><button class="icon-btn" id="diagClose" aria-label="Sluiten">${ICON.close}</button></div>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">De laatste aanroepen naar Zoho, nieuwste bovenaan. Eerste weergave van taken: ${state.firstPaint ? state.firstPaint + ' ms na het starten' : 'nog niet'}.</p>
+    ${apiLog.length ? `<table>${rows}</table>` : '<p class="muted">Nog geen aanroepen. In de demo praat de widget niet met Zoho.</p>'}`;
+  document.body.appendChild(box);
+  $('#diagClose', box).onclick = () => box.remove();
+  const lo = $('#diagLogout', box);
+  if (lo) lo.onclick = () => {
+    fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + session.get(), 'X-Agenda': '1' } }).catch(() => {});
+    session.clear(); cacheClear(); box.remove(); showLogin();
+  };
+  $('#diagCopy', box).onclick = () => {
+    const text = `Eerste weergave: ${state.firstPaint || '?'} ms\n` + apiLog.map(l => `${l.time.toISOString()} ${l.type} ${l.path} ${l.ok ? 'OK' : 'FOUT'} ${l.ms != null ? l.ms + 'ms ' : ''}${l.info}${l.body ? ' BODY ' + l.body : ''}`).join('\n');
+    navigator.clipboard?.writeText(text).then(() => toast('Diagnose gekopieerd'), () => toast('Kopiëren is in dit venster niet toegestaan. Maak een screenshot.'));
+  };
+};
+
+new ResizeObserver(([entry]) => {
+  const w = entry.contentRect.width;
+  app.classList.toggle('compact', w < 1080);
+  const wasNarrow = app.classList.contains('narrow');
+  app.classList.toggle('narrow', w < 680);
+  if (wasNarrow !== app.classList.contains('narrow') && grid.getAttribute('aria-busy') === 'false') render();
+}).observe(app);
+
+/* ==========================================================================
+   Start
+   ========================================================================== */
+function applyTheme(theme) {
+  if (!theme) return;
+  const mode = String(theme.mode || '').toLowerCase();
+  if (/dark|night/.test(mode)) document.documentElement.dataset.theme = 'dark';
+  else if (mode) document.documentElement.dataset.theme = 'light';
+  if (theme.zpPrimary) document.documentElement.style.setProperty('--primary', `rgb(${theme.zpPrimary})`);
+}
+/* ---------- Laden per week, met cache en vooraf laden van de buurweken ---------- */
+const weekCache = new Map(), inflight = new Map();
+let loadSeq = 0, prefetchTimer = 0;
+const ownerKey = () => isNone() ? '-' : (state.ownerId || state.user?.id || '');
+const weekKey = (d = state.weekStart, o = ownerKey()) => `${o}|${state.allMode ? 'all' : iso(d)}`;
+function dropOtherWeeks() { const cur = weekKey(); for (const k of [...weekCache.keys()]) if (k !== cur) weekCache.delete(k); }
+
+async function fetchWeek(d, o) {
+  // Een dag marge aan beide kanten, zodat randgevallen met tijdzones nooit een taak kwijtraken
+  const range = state.allMode ? null : { from: iso(addDays(d, -1)), to: iso(addDays(d, 7)) };
+  const res = await api.loadTasks(o === '-' ? '*' : o, range);
+  if (res.scope === 'all') state.allMode = true;
+  return o === '-' ? res.tasks.filter(t => !t.owners.length) : res.tasks;
+}
+function getWeek(d, o, force) {
+  const key = weekKey(d, o);
+  if (!force && weekCache.has(key)) return Promise.resolve(weekCache.get(key));
+  if (inflight.has(key)) return inflight.get(key);
+  const p = fetchWeek(d, o).then(tasks => { weekCache.set(weekKey(d, o), tasks); return tasks; }).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+function prefetchAround() {
+  clearTimeout(prefetchTimer);
+  if (!LIVE || state.allMode) return;
+  const d0 = state.weekStart, o = ownerKey();
+  prefetchTimer = setTimeout(async () => {
+    for (const d of [addDays(d0, 7), addDays(d0, -7)]) {
+      if (d0 !== state.weekStart || o !== ownerKey() || state.allMode) return;
+      if (apiLog[0] && !apiLog[0].ok) return;
+      try { await getWeek(d, o); } catch (e) { return; }
+    }
+  }, 700);
+}
+function showTasks(tasks) {
+  state.tasks = tasks; state.loading = false;
+  tasks.forEach(t => addProject(t.projectId, t.projectName, t.projectColor));
+  learnStatuses(tasks);
+  addOwnersFromTasks(tasks);
+  fillFilter(); render();
+  if (!state.firstPaint) state.firstPaint = Math.round(performance.now() - bootT0);
+  if (state.selectedId) task(state.selectedId) ? renderPanel() : closePanel();
+}
+async function loadWeek({ force = false, debounce = false } = {}) {
+  const seq = ++loadSeq, d = state.weekStart, o = ownerKey();
+  clearTimeout(prefetchTimer);
+  const cached = !force && weekCache.get(weekKey(d, o));
+  if (cached) { showTasks(cached); prefetchAround(); return; }
+  state.loading = true; state.tasks = []; render();
+  try {
+    // Klik je snel door meerdere weken, dan halen we alleen de week op waar je uiteindelijk blijft staan
+    if (debounce) { await wait(110); if (seq !== loadSeq) return; }
+    const tasks = await getWeek(d, o, force);
+    if (seq !== loadSeq) return;
+    showTasks(tasks); prefetchAround();
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    state.loading = false;
+    if (e.code === 'NEEDS_LOGIN') { showLogin(); return; }
+    renderMessage(e.code === 'UNAUTHENTICATED'
+      ? `<p>Autoriseer eerst de koppeling met Zoho Projects via de knop bovenaan.</p>`
+      : `<p>Je taken konden niet worden geladen.</p><p class="muted">${esc(e.message)}</p><button class="btn" id="retry">Opnieuw proberen</button>`);
+    $('#retry') && ($('#retry').onclick = () => loadWeek({ force: true }));
+  }
+}
+async function boot() {
+  $('#demoNote').hidden = LIVE;
+  renderHeader();
+  state.loading = true; render();
+  let info;
+  try { info = await api.init(); }
+  catch (e) {
+    state.loading = false;
+    if (e.code === 'NEEDS_LOGIN') { showLogin(); return; }
+    renderMessage(`<p>${STANDALONE ? 'De agenda kon niet starten.' : 'De extensie kon niet starten.'}</p><p class="muted">${esc(e.message)}</p>`);
+    return;
+  }
+  state.user = info.user;
+  info.themePromise?.then(applyTheme).catch(() => {});
+  info.contextPromise?.then(c => { if (c?.id) { state.contextProjectId = c.id; addProject(c.id, c.name); fillFilter(); } }).catch(() => {});
+  state.ownerId = state.user?.id || '';
+  fillPeople();
+  loadWeek();            // taken van deze week
+  ensureProjects();      // tegelijk: projecten (uit cache als die vers is)
+  scheduleLoadPeople();  // collega's later, op de achtergrond
+}
+boot();
+})();
+</script>
+</body>
+</html>
