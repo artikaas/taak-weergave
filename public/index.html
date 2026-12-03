@@ -489,13 +489,16 @@ const Live = {
     try {
       for (let page = 1; page <= 10; page++) {
         const r = await this.call('GET', '/projects', { params: { page, per_page: 100 } });
-        list.push(...(r?.projects || []));
-        if (!r?.page_info?.has_next_page) break;
+        // Zoho stuurt de lijst soms als kale array terug (zonder "projects" en "page_info"), soms als object
+        const got = Array.isArray(r) ? r : (r?.projects || []);
+        list.push(...got);
+        const more = Array.isArray(r) ? got.length >= 100 : r?.page_info?.has_next_page;
+        if (!more || !got.length) break;
       }
     } catch (e) {
       if (list.length) throw e;
       const r = await this.call('GET', '/projects');
-      list = r?.projects || [];
+      list = Array.isArray(r) ? r : (r?.projects || []);
     }
     if (list[0]) console.info('[Agenda] velden van een project:', Object.keys(list[0]));
     return list.map(p => ({ id: String(p.id ?? p.id_string), name: p.name, color: pickColor(p) }));
@@ -520,13 +523,8 @@ const Live = {
     return this.pickUsers(await this.call('GET', '/users', { params: { type: 1, view_type: 1 } }));
   },
   async loadTasklists(projectId) {
-    const pick = r => (r?.tasklists ?? r?.task_lists ?? []).map(l => ({ id: String(l.id ?? l.id_string), name: l.name, projectId: String(l.project?.id ?? projectId) }));
-    const filter = JSON.stringify({ criteria: [{ field_name: 'project', criteria_condition: 'contains', value: [projectId], module_name: 'task' }], pattern: '1' });
-    try {
-      const l = pick(await this.call('GET', '/all-tasklists', { params: { filter, page: 1, per_page: 100 } }))
-        .filter(x => !x.projectId || x.projectId === String(projectId));
-      if (l.length) return l;
-    } catch (e) { /* terugval */ }
+    const pick = r => (Array.isArray(r) ? r : (r?.tasklists ?? r?.task_lists ?? [])).map(l => ({ id: String(l.id ?? l.id_string), name: l.name, projectId: String(l.project?.id ?? projectId) }));
+    // /all-tasklists met een projectfilter geeft in jullie portal een 400, dus we gaan direct naar de takenlijsten van het project
     return pick(await this.call('GET', `/projects/${projectId}/tasklists`));
   },
   async loadTask(projectId, taskId) {
