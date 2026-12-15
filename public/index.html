@@ -119,6 +119,24 @@ input[type="search"].field{width:180px}
 .picker-list{max-height:240px;overflow:auto}
 .pick{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:6px;cursor:pointer;font-size:13px}
 .pick:hover{background:var(--bg-soft)}
+.card.drop-before{box-shadow:0 -4px 0 -1px var(--primary)}
+.cards.drop-end{box-shadow:inset 0 -3px 0 var(--primary)}
+.btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+.btn.danger:disabled{opacity:.6}
+.confirm{margin:0;padding:12px 16px;background:var(--bg-soft);border-bottom:1px solid var(--line)}
+.confirm p{margin:0 0 10px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.confirm div{display:flex;gap:8px}
+.rt{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 -10px 4px;padding:0 4px}
+.rt button{min-width:28px;height:26px;padding:0 6px;border:1px solid transparent;border-radius:5px;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.rt button:hover{background:var(--bg-soft);color:var(--text)}
+.rt .rt-link{display:flex;gap:4px;align-items:center}
+.rt .rt-link[hidden]{display:none}
+.rt .rt-link input{height:26px;width:190px;border:1px solid var(--line-strong);border-radius:5px;background:var(--bg);color:var(--text);padding:0 6px;font-size:12px}
+.p-desc ul,.p-desc ol{margin:0 0 .6em;padding-left:1.4em}
+.p-desc a{color:var(--primary);text-decoration:underline}
+.pick.off{opacity:.5;cursor:not-allowed}
+.pick.off:hover{background:none}
+.pick-note{font-size:12px;margin:8px 4px 4px}
 .diag{position:fixed;inset:5% 5% auto;max-height:90%;overflow:auto;z-index:40;background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:16px 18px}
 .diag h2{font-size:16px;margin:0 0 4px}
 .diag table{width:100%;border-collapse:collapse;font-size:12px}
@@ -258,6 +276,7 @@ input[type="search"].field{width:180px}
       <span class="spacer"></span>
       <label class="toggle"><input type="checkbox" id="showDone" checked> Voltooide taken tonen</label>
       <select class="field" id="personFilter" aria-label="Taken van"><option value="">Mijn taken</option></select>
+      <select class="field" id="pmFilter" aria-label="Filter op projectmanager" style="display:none"><option value="">Alle projectmanagers</option></select>
       <select class="field" id="projectFilter" aria-label="Filter op project"><option value="">Alle projecten</option></select>
       <input class="field" type="search" id="search" placeholder="Zoek in deze week" aria-label="Zoek taken">
       <button class="btn small ghost" id="diagBtn" title="Laat zien wat Zoho terugstuurt">Diagnose</button>
@@ -313,6 +332,42 @@ const fDayLong = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numer
 const fStamp = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 const hueOf = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+/* Zoho stuurt namen soms HTML-gecodeerd terug (&amp;). We tonen en bewaren altijd gewone tekst. */
+function decodeEntities(s) {
+  s = String(s ?? '');
+  if (!/&(#\d+|#x[0-9a-f]+|[a-z]+);/i.test(s)) return s;
+  const ta = document.createElement('textarea'); ta.innerHTML = s; return ta.value;
+}
+const NEEDS_ENC = /[&<>]/;
+const encName = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/* Opmaak die we toelaten bij plakken in de beschrijving. De rest wordt platte tekst of verdwijnt. */
+const RT_OK = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'UL', 'OL', 'LI', 'A', 'H3', 'H4', 'BLOCKQUOTE', 'CODE']);
+function richClean(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html || ''}</body>`, 'text/html');
+  const walk = node => {
+    for (const ch of [...node.childNodes]) {
+      if (ch.nodeType === 3) continue;
+      if (ch.nodeType !== 1) { ch.remove(); continue; }
+      const tag = ch.tagName;
+      if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'HEAD', 'TITLE'].includes(tag)) { ch.remove(); continue; }
+      walk(ch);
+      if (!RT_OK.has(tag)) {
+        const repl = tag === 'DIV' ? doc.createElement('p') : /^H[12]$/.test(tag) ? doc.createElement('h3') : null;
+        const frag = repl || doc.createDocumentFragment();
+        while (ch.firstChild) frag.appendChild(ch.firstChild);
+        ch.replaceWith(frag); continue;
+      }
+      [...ch.attributes].forEach(a => { if (!(tag === 'A' && a.name === 'href')) ch.removeAttribute(a.name); });
+      if (tag === 'A') {
+        const h = (ch.getAttribute('href') || '').trim();
+        if (/^(https?:|mailto:)/i.test(h)) { ch.setAttribute('target', '_blank'); ch.setAttribute('rel', 'noopener noreferrer'); }
+        else ch.removeAttribute('href');
+      }
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
 
 function sanitize(html) {
   const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
@@ -320,6 +375,8 @@ function sanitize(html) {
   doc.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => {
     if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name);
   }));
+  // Links openen in een nieuw tabblad, anders verdwijnt de agenda in het kader van Zoho
+  doc.querySelectorAll('a[href]').forEach(a => { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); });
   return doc.body.firstChild.innerHTML;
 }
 
@@ -328,7 +385,8 @@ const ICON = {
   close: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
   link: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3M7.2 4.3l1-1a2.6 2.6 0 013.6 3.6l-1 1M8.8 11.7l-1 1a2.6 2.6 0 01-3.6-3.6l1-1"/></svg>',
   open: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4M13 3L7.5 8.5M11.5 9.5V13h-9V4.5H6"/></svg>',
-  plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>'
+  plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>',
+  trash: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v4M9.2 7v4"/></svg>'
 };
 
 /* ---------- Normalisatie: V3 en oudere vormen naar één taakmodel ---------- */
@@ -361,7 +419,7 @@ function normTask(t) {
     projectColor: pickColor(t.project),
     tasklist: t.tasklist?.name ?? '',
     tasklistId: String(t.tasklist?.id ?? t.tasklist_id ?? ''),
-    name: t.name ?? '',
+    name: decodeEntities(t.name ?? ''),
     description: t.description ?? '',
     due: toISODate(t.end_date ?? t.due_date ?? t.end_date_long),
     start: toISODate(t.start_date ?? t.start_date_long),
@@ -501,7 +559,17 @@ const Live = {
       list = Array.isArray(r) ? r : (r?.projects || []);
     }
     if (list[0]) console.info('[Agenda] velden van een project:', Object.keys(list[0]));
-    return list.map(p => ({ id: String(p.id ?? p.id_string), name: p.name, color: pickColor(p) }));
+    const ownerOf = p => { const o = (p.owner && typeof p.owner === 'object') ? normUser(p.owner) : null; return o && o.id ? o : null; };
+    return list.map(p => ({ id: String(p.id ?? p.id_string), name: decodeEntities(p.name), color: pickColor(p), owner: ownerOf(p) }));
+  },
+  /* Detailaanroep voor één project, om de kleur op te halen als de projectenlijst die niet meestuurt */
+  async loadProjectColor(projectId) {
+    const r = await this.call('GET', `/projects/${projectId}`);
+    return pickColor(r?.projects?.[0] ?? r?.project ?? r);
+  },
+  async deleteTask(t) {
+    if (!t.projectId) throw new Error('Deze taak heeft geen bekend project, verwijder hem in Zoho Projects.');
+    await this.call('DELETE', `/projects/${t.projectId}/tasks/${t.id}`);
   },
   pickUsers(r) {
     const list = r?.users ?? r?.portal_users ?? r?.project_users ?? (Array.isArray(r) ? r : []);
@@ -567,8 +635,15 @@ const Live = {
       return this.loadTask(t.projectId, t.id).catch(() => null);
     }
     if ('completed' in patch) return this.setCompleted(t, patch.completed);
-    const body = this.toBody(patch);
-    const r = await this.call('PATCH', `/projects/${t.projectId}/tasks/${t.id}`, { body });
+    const path = `/projects/${t.projectId}/tasks/${t.id}`;
+    let r;
+    try { r = await this.call('PATCH', path, { body: this.toBody(patch) }); }
+    catch (e) {
+      // Namen met & < > : sommige Zoho-installaties willen die HTML-gecodeerd ontvangen, dus één keer opnieuw proberen
+      if ('name' in patch && NEEDS_ENC.test(patch.name) && /INVALID|VALIDATION|BAD/i.test(e.code + ' ' + e.message)) {
+        r = await this.call('PATCH', path, { body: this.toBody({ ...patch, name: encName(patch.name) }) });
+      } else throw e;
+    }
     const raw = r?.tasks?.[0] ?? (r?.id ? r : null);
     return raw ? normTask(raw) : null;
   },
@@ -594,7 +669,14 @@ const Live = {
     }
     throw lastErr || new Error('Status wijzigen is niet gelukt.');
   },
-  async createTask({ projectId, tasklistId, name, due, ownerId }) {
+  async createTask(args) {
+    try { return await this._createTask(args); }
+    catch (e) {
+      if (NEEDS_ENC.test(args.name) && /INVALID|VALIDATION|BAD/i.test(e.code + ' ' + e.message)) return this._createTask({ ...args, name: encName(args.name) });
+      throw e;
+    }
+  },
+  async _createTask({ projectId, tasklistId, name, due, ownerId }) {
     const iso = v => v ? `${v}T00:00:00.000Z` : undefined;
     const me = ownerId === '' ? null : (ownerId || this.user?.id);
     const dates = { start_date: iso(due), [CONFIG.fields.due]: iso(due) };
@@ -700,6 +782,7 @@ const Demo = (() => {
     { id: 'p3', name: 'Huisstijl Bakkerij Vos' }, { id: 'p4', name: 'Beursstand Agritech' },
     { id: 'p5', name: 'Employer branding Metaal Oost' }, { id: 'p6', name: 'Social content Q4' }
   ];
+  projects.forEach((p, i) => { p.owner = users[(i + 1) % 3]; });
   const T = (id, pid, list, name, day, o = {}) => ({
     id, projectId: pid, projectName: projects.find(p => p.id === pid).name, tasklist: list, tasklistId: pid + ':' + list, name, due: d(day), start: '',
     completed: !!o.done, status: o.done ? 'Gesloten' : 'Open', priority: o.prio || 'none',
@@ -767,6 +850,7 @@ const Demo = (() => {
         status: 'Open', priority: 'none', owners: ownerId === '' ? [] : [users.find(u => u.id === ownerId) || users[0]], description: '', link: '', key: '' };
       tasks.push({ ...t }); return t;
     },
+    async deleteTask(t) { await wait(150); const i = tasks.findIndex(x => x.id === t.id); if (i >= 0) tasks.splice(i, 1); },
     async loadComments(t) { await wait(180); return comments[t.id] || []; },
     async addComment(t, text) {
       await wait(120);
@@ -783,7 +867,7 @@ const api = STANDALONE ? Std : LIVE ? Live : Demo;
 const app = $('#app'), grid = $('#grid'), panel = $('#panel'), toastEl = $('#toast');
 const state = {
   weekStart: mondayOf(new Date()), tasks: [], projects: new Map(), user: null,
-  selectedId: null, filterProject: '', query: '', showDone: true, adding: null, lastProjectId: '',
+  selectedId: null, filterProject: '', filterPm: '', query: '', showDone: true, adding: null, lastProjectId: '',
   ownerId: '', users: [], tasklists: new Map(), lastTasklist: new Map(),
   projectsState: 'idle', projectsError: '', contextProjectId: '',
   peopleState: 'idle', loading: false, allMode: false, firstPaint: 0, needsLogin: false
@@ -823,16 +907,37 @@ function statusCandidates(t, closed) {
   return [...new Set(list)];
 }
 
-function addProject(id, name, color) {
+/* De tint hangt aan het project-ID, niet aan de volgorde van binnenkomst, zodat kleuren niet verspringen als er projecten bijkomen. */
+const stableHue = id => HUES[hueOf(id) % HUES.length];
+function addProject(id, name, color, owner) {
   if (!id) return;
-  if (!state.projects.has(id)) state.projects.set(id, { id, name: name || 'Project', hue: HUES[state.projects.size % HUES.length], color: color || '' });
+  if (!state.projects.has(id)) state.projects.set(id, { id, name: name || 'Project', hue: stableHue(id), color: color || '', owner: owner || null });
   else {
     const p = state.projects.get(id);
     if (name) p.name = name;
     if (color) p.color = color;
+    if (owner) p.owner = owner;
   }
 }
-function projectOf(t) { return state.projects.get(t.projectId) || { name: t.projectName || 'Zonder project', hue: 220, color: '' }; }
+function projectOf(t) {
+  return state.projects.get(t.projectId) || { id: t.projectId, name: t.projectName || 'Zonder project', hue: t.projectId ? stableHue(t.projectId) : 220, color: t.projectColor || '', owner: null };
+}
+function persistProjects() { cacheSet('projects', [...state.projects.values()].map(({ id, name, color, owner }) => ({ id, name, color, owner }))); }
+/* Ontbreekt de kleur van een project (de lijst stuurt hem niet altijd mee), dan halen we hem eenmalig op. */
+const colorTried = new Set();
+async function ensureProjectColor(id) {
+  const p = state.projects.get(id);
+  if (!p || p.color || colorTried.has(id) || !api.loadProjectColor) return;
+  colorTried.add(id);
+  try {
+    const c = await api.loadProjectColor(id);
+    if (c) { p.color = c; persistProjects(); render(); if (state.selectedId) syncProjectDot(); }
+  } catch (e) { console.warn('[Agenda] projectkleur ophalen mislukt', id, e); }
+}
+function syncProjectDot() {
+  const t = task(state.selectedId); const dot = $('.props .dot', panel); if (!t || !dot) return;
+  const p = projectOf(t); dot.className = 'dot' + (p.color ? ' has-pc' : ''); dot.setAttribute('style', colorStyle(p));
+}
 const colorStyle = p => p.color ? `--h:${p.hue};--pc:${p.color}` : `--h:${p.hue}`;
 
 /* Kleine cache in de browser (alleen projecten en collega's, geen taken), zodat de volgende keer openen direct gaat. */
@@ -852,9 +957,10 @@ let projectsPromise = null;
 function ensureProjects(force) {
   if (projectsPromise) return projectsPromise;
   if (state.projectsState === 'done' && !force) return Promise.resolve();
-  const cached = force ? null : cacheGet('projects');
+  let cached = force ? null : cacheGet('projects');
+  if (cached && cached.some(p => !('owner' in p))) cached = null;   // oude cache zonder projectmanagers: opnieuw laden
   if (cached) {
-    cached.forEach(p => addProject(p.id, p.name, p.color));
+    cached.forEach(p => addProject(p.id, p.name, p.color, p.owner));
     state.projectsState = 'done'; fillFilter(); render();
     return Promise.resolve();
   }
@@ -862,7 +968,7 @@ function ensureProjects(force) {
   projectsPromise = (async () => {
     try {
       const ps = await api.loadProjects();
-      ps.forEach(p => addProject(p.id, p.name, p.color));
+      ps.forEach(p => addProject(p.id, p.name, p.color, p.owner));
       state.projectsState = 'done';
       cacheSet('projects', ps);
     } catch (e) {
@@ -908,6 +1014,7 @@ function fillPeople() {
   sel.innerHTML = `<option value="${esc(me?.id || '')}">Mijn taken</option><option value="-">Niet toegewezen</option><option value="*">Alle taken</option>`
     + (others.length ? `<optgroup label="Collega’s">${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</optgroup>` : '');
   sel.value = state.ownerId || me?.id || '';
+  fillPm();
 }
 let peopleLoading = null, peopleFillPending = false;
 function loadPeople(force) {
@@ -950,11 +1057,27 @@ function addOwnersFromTasks(tasks) {
   if (added) fillPeople();
 }
 
+function fillPm() {
+  const sel = $('#pmFilter'); if (!sel) return;
+  const names = new Map();
+  for (const p of state.projects.values()) {
+    const o = p.owner; if (!o?.id) continue;
+    const nm = o.name && o.name !== 'Onbekend' ? o.name : (state.users.find(u => u.id === o.id)?.name || '');
+    if (!names.has(o.id) || (nm && !names.get(o.id))) names.set(o.id, nm);
+  }
+  const list = [...names.entries()].map(([id, name]) => ({ id, name: name || 'Onbekend' })).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  sel.innerHTML = '<option value="">Alle projectmanagers</option>' + list.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
+  sel.style.display = list.length > 1 ? '' : 'none';
+  if (!list.some(u => u.id === state.filterPm)) state.filterPm = '';
+  sel.value = state.filterPm;
+}
 function fillFilter() {
-  const sel = $('#projectFilter'), cur = sel.value;
-  const list = [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  fillPm();
+  const sel = $('#projectFilter'), cur = state.filterProject || sel.value;
+  const list = [...state.projects.values()].filter(p => !state.filterPm || p.owner?.id === state.filterPm).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
   sel.innerHTML = '<option value="">Alle projecten</option>' + list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  sel.value = cur;
+  sel.value = list.some(p => p.id === cur) ? cur : '';
+  state.filterProject = sel.value;
 }
 
 function renderHeader() {
@@ -1002,14 +1125,7 @@ function render() {
   renderHeader();
   const days = [...Array(7)].map((_, i) => addDays(state.weekStart, i));
   const todayKey = iso(new Date());
-  const q = state.query.trim().toLowerCase();
-  const byDay = new Map(days.map(d => [iso(d), []]));
-  for (const t of state.tasks) {
-    if (state.filterProject && t.projectId !== state.filterProject) continue;
-    if (!state.showDone && t.completed) continue;
-    if (q && !t.name.toLowerCase().includes(q)) continue;
-    byDay.get(t.due)?.push(t);
-  }
+  const byDay = new Map(days.map(d => [iso(d), dayTasks(iso(d))]));
   const cols = days.map((d, i) => {
     const key = iso(d), list = byDay.get(key);
     return { d, key, list, narrow: i > 4 && !list.length && state.adding !== key };
@@ -1035,6 +1151,47 @@ function render() {
   }
   if (adder) fillAdderTasklists(adder);
   if (state.adding && state.focusAdder) { state.focusAdder = false; $('.adder textarea', grid)?.focus(); }
+}
+
+/* ---------- Volgorde binnen een dag ----------
+   Afgevinkte taken staan altijd onderaan. De rest staat in de volgorde die je zelf hebt gesleept.
+   Die volgorde bewaren we per persoon in deze browser (Zoho kent geen volgorde per dag), dus collega's zien hem niet. */
+let orderMem = null;
+const orderKey = () => 'agenda:order:' + (state.user?.id || 'anon');
+function orderLoad() {
+  if (orderMem) return orderMem;
+  try { orderMem = JSON.parse(localStorage.getItem(orderKey()) || '{}') || {}; } catch (e) { orderMem = {}; }
+  return orderMem;
+}
+function orderSave() {
+  try {
+    const m = orderLoad(), keys = Object.keys(m).sort();
+    while (keys.length > 120) delete m[keys.shift()];
+    localStorage.setItem(orderKey(), JSON.stringify(m));
+  } catch (e) { /* opslag niet beschikbaar: de volgorde geldt dan alleen tot verversen */ }
+}
+function sortDay(list, key) {
+  const pos = new Map((orderLoad()[key] || []).map((id, i) => [id, i]));
+  const at = t => pos.has(t.id) ? pos.get(t.id) : 1e6;
+  return list.map((t, i) => ({ t, i })).sort((a, b) => (a.t.completed - b.t.completed) || (at(a.t) - at(b.t)) || (a.i - b.i)).map(x => x.t);
+}
+function passes(t) {
+  if (state.filterProject && t.projectId !== state.filterProject) return false;
+  if (state.filterPm && projectOf(t).owner?.id !== state.filterPm) return false;
+  if (!state.showDone && t.completed) return false;
+  const q = state.query.trim().toLowerCase();
+  return !q || t.name.toLowerCase().includes(q);
+}
+const dayTasks = key => sortDay(state.tasks.filter(t => t.due === key && passes(t)), key);
+function placeInDay(id, date, beforeId) {
+  const m = orderLoad();
+  const ids = dayTasks(date).map(t => t.id).filter(x => x !== id);
+  const at = beforeId ? ids.indexOf(beforeId) : -1;
+  if (at >= 0) ids.splice(at, 0, id); else ids.push(id);
+  m[date] = [...ids, ...(m[date] || []).filter(x => !ids.includes(x))].slice(0, 200);
+  const t = task(id);
+  if (t && t.due && t.due !== date && m[t.due]) m[t.due] = m[t.due].filter(x => x !== id);
+  orderSave();
 }
 
 function renderMessage(html) {
@@ -1122,6 +1279,20 @@ function toggleComplete(id) {
   updateTask(id, { completed: done });
   if (done) toast('Taak voltooid', { label: 'Ongedaan maken', run: () => updateTask(id, { completed: false }) });
 }
+async function deleteTask(id) {
+  const t = task(id); if (!t) return;
+  const btn = $('[data-act="delete-yes"]', panel);
+  if (btn) { btn.disabled = true; btn.textContent = 'Bezig'; }
+  try {
+    if (!String(id).startsWith('tmp')) await api.deleteTask(t);
+    state.tasks = state.tasks.filter(x => x.id !== id);
+    weekCache.clear(); inflight.clear();
+    closePanel(); toast('Taak verwijderd');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Verwijderen'; }
+    toast(`Verwijderen is niet gelukt. ${e.message}`);
+  }
+}
 async function saveNewTask(box) {
   const name = $('textarea', box).value.trim();
   const projectId = $('.adder-project', box).value;
@@ -1136,12 +1307,15 @@ async function saveNewTask(box) {
   const temp = { id: 'tmp' + Date.now(), projectId, projectName: state.projects.get(projectId)?.name || '', tasklist: tasklistName, tasklistId, name, due, start: '',
     completed: false, status: 'Open', priority: 'none', owners: owner ? [owner] : [], description: '', link: '', key: '' };
   state.tasks.push(temp); state.adding = null; render();
+  ensureProjectColor(projectId);
   try {
     const created = await api.createTask({ projectId, tasklistId, name, due, ownerId: owner ? owner.id : '' });
     if (!created.tasklist && tasklistName) created.tasklist = tasklistName;
     // Alleen gevulde velden overnemen, zodat naam, datum en takenlijst nooit leeg worden
     const clean = Object.fromEntries(Object.entries(created).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
-    Object.assign(temp, clean); render();
+    Object.assign(temp, clean);
+    addProject(temp.projectId, temp.projectName, temp.projectColor);
+    render(); ensureProjectColor(temp.projectId);
     if (LIVE && owner && !temp.owners.length) toast('Taak aangemaakt, maar zonder verantwoordelijke. Wijs jezelf toe in het detailpaneel, anders verdwijnt hij na verversen uit je agenda.');
   } catch (e) {
     const at = state.tasks.indexOf(temp); if (at >= 0) state.tasks.splice(at, 1);
@@ -1176,6 +1350,7 @@ function renderPanel() {
       <span class="spacer"></span>
       ${t.link ? `<button class="icon-btn" data-act="copy" aria-label="Link kopiëren" title="Link kopiëren">${ICON.link}</button>
       <a class="icon-btn" href="${esc(t.link)}" target="_blank" rel="noopener" aria-label="Openen in Zoho Projects" title="Openen in Zoho Projects">${ICON.open}</a>` : ''}
+      ${String(t.id).startsWith('tmp') ? '' : `<button class="icon-btn" data-act="delete" aria-label="Taak verwijderen" title="Taak verwijderen">${ICON.trash}</button>`}
       <button class="icon-btn" data-act="close" aria-label="Sluiten" title="Sluiten (Esc)">${ICON.close}</button>
     </div>
     <div class="p-body">
@@ -1191,6 +1366,16 @@ function renderPanel() {
         <dt>Takenlijst</dt><dd><select data-field="tasklist" aria-label="Takenlijst"><option value="${esc(t.tasklistId)}">${esc(t.tasklist || 'Standaard takenlijst')}</option></select></dd>
       </dl>
       <h2 class="p-sub">Beschrijving</h2>
+      <div class="rt" role="toolbar" aria-label="Opmaak van de beschrijving">
+        <button type="button" data-rt="bold" title="Vet (Ctrl+B)" aria-label="Vet"><b>B</b></button>
+        <button type="button" data-rt="italic" title="Cursief (Ctrl+I)" aria-label="Cursief"><i>I</i></button>
+        <button type="button" data-rt="underline" title="Onderstrepen (Ctrl+U)" aria-label="Onderstrepen"><u>U</u></button>
+        <button type="button" data-rt="ul" title="Opsomming" aria-label="Opsomming">• Lijst</button>
+        <button type="button" data-rt="ol" title="Genummerde lijst" aria-label="Genummerde lijst">1. Lijst</button>
+        <button type="button" data-rt="link" title="Link toevoegen" aria-label="Link toevoegen">Link</button>
+        <button type="button" data-rt="clear" title="Opmaak wissen" aria-label="Opmaak wissen">Wis opmaak</button>
+        <span class="rt-link" hidden><input type="url" placeholder="https://" aria-label="Webadres"><button type="button" data-rt="link-ok">Toevoegen</button></span>
+      </div>
       <div class="p-desc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Beschrijving" data-placeholder="Waar gaat deze taak over?">${sanitize(t.description)}</div>
       <h2 class="p-sub">Reacties</h2>
       <ol class="comments" aria-live="polite"><li class="muted">Reacties laden</li></ol>
@@ -1255,12 +1440,19 @@ async function fillPicker(t) {
   const box = $('.picker', panel); if (!box) return;
   const list = await candidatesFor(t);
   if (state.selectedId !== t.id) return;
+  // Zoho laat alleen leden van het project toe als verantwoordelijke. Overige collega's tonen we wel, maar uitgeschakeld.
+  try { await loadPeople(); } catch (e) { /* de lijst met projectleden blijft werken */ }
+  if (state.selectedId !== t.id) return;
   const q = ($('.picker-search', box).value || '').toLowerCase();
   const ids = new Set(t.owners.map(o => o.id));
-  const shown = list.filter(u => !q || u.name.toLowerCase().includes(q));
-  $('.picker-list', box).innerHTML = shown.length
-    ? shown.map(u => `<label class="pick"><input type="checkbox" value="${esc(u.id)}"${ids.has(u.id) ? ' checked' : ''}><span class="avatar sm" style="--h:${hueOf(u.name)}" aria-hidden="true">${esc(initials(u.name))}</span>${esc(u.name)}</label>`).join('')
-    : `<p class="muted">${list.length ? 'Geen collega gevonden.' : 'Geen collega’s gevonden voor dit project. Open Diagnose voor de foutmelding.'}</p>`;
+  const inList = new Set(list.map(u => u.id));
+  const match = u => !q || u.name.toLowerCase().includes(q);
+  const shown = list.filter(match);
+  const others = state.users.filter(u => !inList.has(u.id) && match(u)).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  const row = (u, off) => `<label class="pick${off ? ' off' : ''}"><input type="checkbox" value="${esc(u.id)}"${ids.has(u.id) ? ' checked' : ''}${off ? ' disabled' : ''}><span class="avatar sm" style="--h:${hueOf(u.name)}" aria-hidden="true">${esc(initials(u.name))}</span>${esc(u.name)}</label>`;
+  let html = shown.map(u => row(u, false)).join('');
+  if (others.length && inList.size) html += `<p class="muted pick-note">Niet in dit project. Voeg ze eerst toe aan het project in Zoho Projects (Gebruikers) om ze hier te kiezen.</p>` + others.map(u => row(u, true)).join('');
+  $('.picker-list', box).innerHTML = html || `<p class="muted">${list.length ? 'Geen collega gevonden.' : 'Geen collega’s gevonden voor dit project. Open Diagnose voor de foutmelding.'}</p>`;
   box._list = list;
 }
 async function setOwners(t, owners) {
@@ -1308,32 +1500,59 @@ grid.addEventListener('keydown', e => {
   if (e.target.matches('.adder textarea') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveNewTask(e.target.closest('.adder')); }
 });
 
-/* Slepen naar een andere dag past de vervaldatum aan */
-let dragId = null;
+/* Slepen: naar een andere dag past de vervaldatum aan, binnen een dag wisselt de volgorde. Alt + pijl omhoog of omlaag doet hetzelfde met het toetsenbord. */
+let dragId = null, dropRef = null;
+const clearDrop = () => grid.querySelectorAll('.is-dragging,.is-drop,.drop-before,.drop-end').forEach(n => n.classList.remove('is-dragging', 'is-drop', 'drop-before', 'drop-end'));
 grid.addEventListener('dragstart', e => {
   const c = e.target.closest?.('.card'); if (!c) return;
   dragId = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId);
   c.classList.add('is-dragging');
 });
-grid.addEventListener('dragend', () => { dragId = null; grid.querySelectorAll('.is-dragging,.is-drop').forEach(n => n.classList.remove('is-dragging', 'is-drop')); });
+grid.addEventListener('dragend', () => { dragId = null; dropRef = null; clearDrop(); grid.querySelectorAll('.is-dragging').forEach(n => n.classList.remove('is-dragging')); });
 grid.addEventListener('dragover', e => {
   const day = e.target.closest('.day'); if (!day || !dragId) return;
   e.preventDefault();
-  grid.querySelectorAll('.is-drop').forEach(n => n !== day && n.classList.remove('is-drop'));
+  grid.querySelectorAll('.is-drop,.drop-before,.drop-end').forEach(n => n.classList.remove('is-drop', 'drop-before', 'drop-end'));
   day.classList.add('is-drop');
+  let before = null;
+  for (const c of day.querySelectorAll('.card:not(.is-dragging)')) {
+    const r = c.getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2) { before = c; break; }
+  }
+  if (before) before.classList.add('drop-before'); else day.querySelector('.cards')?.classList.add('drop-end');
+  dropRef = { date: day.dataset.date, beforeId: before ? before.dataset.id : null };
 });
 grid.addEventListener('drop', e => {
   const day = e.target.closest('.day'); if (!day || !dragId) return;
   e.preventDefault();
-  const id = dragId, t = task(id); dragId = null;
-  if (t && t.due !== day.dataset.date) updateTask(id, { due: day.dataset.date });
-  else render();
+  const id = dragId, t = task(id), ref = dropRef; dragId = null; dropRef = null; clearDrop();
+  if (!t) return;
+  const date = day.dataset.date;
+  placeInDay(id, date, ref && ref.date === date ? ref.beforeId : null);
+  if (t.due !== date) updateTask(id, { due: date }); else render();
+});
+grid.addEventListener('keydown', e => {
+  if (!e.altKey || !/^Arrow(Up|Down)$/.test(e.key) || !e.target.matches?.('.title')) return;
+  const card = e.target.closest('.card'), t = card && task(card.dataset.id); if (!t) return;
+  e.preventDefault();
+  const list = dayTasks(t.due), i = list.findIndex(x => x.id === t.id), up = e.key === 'ArrowUp';
+  const j = i + (up ? -1 : 1); if (j < 0 || j >= list.length) return;
+  placeInDay(t.id, t.due, up ? list[j].id : (list[j + 1]?.id || null));
+  render();
+  grid.querySelector(`.card[data-id="${CSS.escape(t.id)}"] .title`)?.focus();
 });
 
 panel.addEventListener('click', e => {
   const act = e.target.closest('[data-act]')?.dataset.act;
   const t = task(state.selectedId);
   if (act === 'close') closePanel();
+  if (act === 'delete' && t) {
+    $('.confirm', panel)?.remove();
+    $('.p-head', panel).insertAdjacentHTML('afterend', `<div class="confirm" role="alertdialog" aria-label="Taak verwijderen"><p>Weet je zeker dat je <b>${esc(t.name)}</b> wilt verwijderen? Dit kun je hier niet ongedaan maken.</p><div><button class="btn small danger" data-act="delete-yes">Verwijderen</button><button class="btn small" data-act="delete-no">Annuleren</button></div></div>`);
+    $('[data-act="delete-no"]', panel)?.focus();
+  }
+  if (act === 'delete-no') $('.confirm', panel)?.remove();
+  if (act === 'delete-yes' && t) deleteTask(t.id);
   if (act === 'toggle' && t) toggleComplete(t.id);
   if (act === 'comment') postComment();
   if (act === 'owner-pick' && t) {
@@ -1383,6 +1602,55 @@ panel.addEventListener('change', e => {
 });
 
 $('#scrim').addEventListener('click', closePanel);
+/* Klikken naast het paneel sluit het ook (niet bij kaarten en knoppen, en niet als er nog een reactie klaarstaat) */
+document.addEventListener('click', e => {
+  if (panel.hidden || !state.selectedId) return;
+  const el = e.target;
+  if (!el.isConnected || !el.closest('#app')) return;
+  if (el.closest('#panel, .card, .adder, .add-day, .toast, .diag, button, a, input, select, textarea, label, [data-act]')) return;
+  if ($('.composer textarea', panel)?.value.trim()) { toast('Je hebt nog een reactie getypt. Plaats of wis die eerst.'); return; }
+  closePanel();
+});
+
+/* Opmaak in de beschrijving */
+let rtRange = null;
+panel.addEventListener('mousedown', e => { if (e.target.closest('.rt button')) e.preventDefault(); });
+panel.addEventListener('focusin', e => { if (e.target.matches('.p-desc')) try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (x) { /* niet overal beschikbaar */ } });
+panel.addEventListener('paste', e => {
+  if (!e.target.closest?.('.p-desc')) return;
+  e.preventDefault();
+  const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
+  document.execCommand('insertHTML', false, html ? richClean(html) : esc(text).replace(/\r?\n/g, '<br>'));
+});
+function rtLinkApply() {
+  const ed = $('.p-desc', panel), box = $('.rt-link', panel), inp = $('input', box); if (!ed || !inp) return;
+  let url = inp.value.trim();
+  if (url) {
+    if (!/^(https?:|mailto:)/i.test(url)) url = 'https://' + url;
+    ed.focus();
+    const sel = getSelection(); sel.removeAllRanges(); if (rtRange) sel.addRange(rtRange);
+    if (sel.isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(url)}</a>`);
+    else document.execCommand('createLink', false, url);
+    ed.querySelectorAll('a[href]').forEach(a => { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); });
+  }
+  inp.value = ''; box.hidden = true; ed.focus();
+}
+panel.addEventListener('click', e => {
+  const b = e.target.closest('[data-rt]'); if (!b) return;
+  const ed = $('.p-desc', panel); if (!ed) return;
+  const cmd = b.dataset.rt;
+  if (cmd === 'link-ok') { rtLinkApply(); return; }
+  if (cmd === 'link') {
+    const sel = getSelection(); rtRange = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    const box = $('.rt-link', panel); box.hidden = !box.hidden;
+    if (!box.hidden) $('input', box).focus();
+    return;
+  }
+  if (!ed.contains(getSelection().anchorNode)) ed.focus();
+  const map = { bold: 'bold', italic: 'italic', underline: 'underline', ul: 'insertUnorderedList', ol: 'insertOrderedList', clear: 'removeFormat' };
+  if (map[cmd]) document.execCommand(map[cmd], false, null);
+});
+panel.addEventListener('keydown', e => { if (e.target.matches('.rt-link input') && e.key === 'Enter') { e.preventDefault(); rtLinkApply(); } });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (state.adding) { state.adding = null; render(); return; }
@@ -1397,6 +1665,7 @@ $('#addBtn').onclick = () => {
   state.adding = today >= start && today <= end ? today : start; state.focusAdder = true; render();
 };
 $('#projectFilter').onchange = e => { state.filterProject = e.target.value; render(); };
+$('#pmFilter').onchange = e => { state.filterPm = e.target.value; fillFilter(); render(); };
 $('#personFilter').onchange = e => {
   state.ownerId = e.target.value || state.user?.id || '';
   state.adding = null;
@@ -1490,6 +1759,7 @@ function prefetchAround() {
 function showTasks(tasks) {
   state.tasks = tasks; state.loading = false;
   tasks.forEach(t => addProject(t.projectId, t.projectName, t.projectColor));
+  [...new Set(tasks.map(t => t.projectId))].filter(id => id && !state.projects.get(id)?.color).slice(0, 8).forEach(ensureProjectColor);
   learnStatuses(tasks);
   addOwnersFromTasks(tasks);
   fillFilter(); render();
