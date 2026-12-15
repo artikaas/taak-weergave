@@ -209,6 +209,15 @@ input[type="search"].field{width:180px}
 .props input:hover,.props select:hover{border-color:var(--line)}
 .props input:focus,.props select:focus{outline:none;border-color:var(--primary)}
 .props .proj{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.props .proj-dd select{margin-left:0;min-width:0;text-overflow:ellipsis}
+.ctx{position:fixed;z-index:60;min-width:230px;max-width:290px;max-height:calc(100vh - 16px);overflow:auto;background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow);padding:4px}
+.ctx button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 10px;border:0;border-radius:5px;background:none;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.ctx button:hover,.ctx button:focus{background:var(--bg-soft);outline:none}
+.ctx button.on::after{content:'\2713';margin-left:auto;color:var(--muted)}
+.ctx button.danger{color:#b3261e}
+.ctx .h{padding:8px 10px 2px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ctx hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.ctx input[type=date]{margin:2px 10px 6px;height:30px;border:1px solid var(--line-strong);border-radius:5px;background:var(--bg);color:var(--text);padding:0 6px}
 .dot{flex:none;width:10px;height:10px;border-radius:3px;background:hsl(var(--h) 60% 55%)}
 .muted{color:var(--muted)}
 .avatar{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:600;
@@ -567,6 +576,35 @@ const Live = {
     const r = await this.call('GET', `/projects/${projectId}`);
     return pickColor(r?.projects?.[0] ?? r?.project ?? r);
   },
+  /* Verplaatsen naar een ander project. Zoho kan dit in de eigen interface, maar de API ervoor is niet duidelijk gedocumenteerd.
+     Daarom proberen we twee vormen en controleren we bij Zoho of de taak echt in het nieuwe project staat. Lukt het niet: null. */
+  async moveTask(t, newPid) {
+    const old = `/projects/${t.projectId}/tasks/${t.id}`;
+    const attempts = [
+      () => this.call('PATCH', old, { body: { project: { id: String(newPid) } } }),
+      () => this.call('POST', old + '/move', { body: { project: { id: String(newPid) } } })
+    ];
+    for (const run of attempts) {
+      try { await run(); } catch (e) { continue; }
+      const now = await this.loadTask(newPid, t.id).catch(() => null);
+      if (now && now.projectId === String(newPid)) return now;
+    }
+    return null;
+  },
+  /* Terugval: kopie in het nieuwe project. Reacties, tijdregistraties en bijlagen gaan niet mee. */
+  async copyTaskTo(t, newPid) {
+    const full = await this.loadTask(t.projectId, t.id).catch(() => null) || t;
+    const created = await this.createTask({ projectId: newPid, tasklistId: '', name: t.name, due: t.due, ownerId: '' });
+    const patch = {};
+    if (full.description) patch.description = full.description;
+    if (full.priority && full.priority !== 'none') patch.priority = full.priority;
+    if (full.start) patch.start = full.start;
+    const notes = [];
+    if (Object.keys(patch).length) { try { await this.updateTask(created, patch); } catch (e) { notes.push('De beschrijving of prioriteit is niet overgenomen.'); } }
+    if (t.owners.length) { try { await this.updateOwners(created, t.owners); } catch (e) { notes.push('De verantwoordelijken zijn niet toegewezen (misschien geen lid van het nieuwe project).'); } }
+    const fresh = await this.loadTask(newPid, created.id).catch(() => null) || created;
+    return { task: fresh, note: notes.join(' ') };
+  },
   async deleteTask(t) {
     if (!t.projectId) throw new Error('Deze taak heeft geen bekend project, verwijder hem in Zoho Projects.');
     await this.call('DELETE', `/projects/${t.projectId}/tasks/${t.id}`);
@@ -850,6 +888,8 @@ const Demo = (() => {
         status: 'Open', priority: 'none', owners: ownerId === '' ? [] : [users.find(u => u.id === ownerId) || users[0]], description: '', link: '', key: '' };
       tasks.push({ ...t }); return t;
     },
+    async moveTask(t, newPid) { await wait(150); const src = tasks.find(x => x.id === t.id); if (!src) return null; const p = projects.find(x => x.id === newPid); src.projectId = newPid; src.projectName = p?.name || ''; src.tasklist = 'Algemeen'; src.tasklistId = newPid + ':Algemeen'; return { ...src, owners: [...src.owners] }; },
+    async copyTaskTo(t, newPid) { const c = await this.createTask({ projectId: newPid, tasklistId: '', name: t.name, due: t.due, ownerId: '' }); const i = tasks.findIndex(x => x.id === t.id); if (i >= 0) tasks.splice(i, 1); return { task: c, note: '' }; },
     async deleteTask(t) { await wait(150); const i = tasks.findIndex(x => x.id === t.id); if (i >= 0) tasks.splice(i, 1); },
     async loadComments(t) { await wait(180); return comments[t.id] || []; },
     async addComment(t, text) {
@@ -1362,7 +1402,7 @@ function renderPanel() {
         <dt>Startdatum</dt><dd><input type="date" data-field="start" value="${esc(t.start)}" aria-label="Startdatum"></dd>
         <dt>Prioriteit</dt><dd><select data-field="priority" aria-label="Prioriteit">${PRIORITIES.map(([v, l]) => `<option value="${v}"${v === t.priority ? ' selected' : ''}>${l}</option>`).join('')}</select></dd>
         <dt>Status</dt><dd class="p-status">${esc(t.status || (t.completed ? 'Voltooid' : 'Open'))}</dd>
-        <dt>Project</dt><dd><span class="dot${p.color ? ' has-pc' : ''}" style="${colorStyle(p)}" aria-hidden="true"></span><span class="proj">${esc(p.name)}</span></dd>
+        <dt>Project</dt><dd class="proj-dd"><span class="dot${p.color ? ' has-pc' : ''}" style="${colorStyle(p)}" aria-hidden="true"></span><select data-field="project" aria-label="Project">${projectOptions(t)}</select></dd>
         <dt>Takenlijst</dt><dd><select data-field="tasklist" aria-label="Takenlijst"><option value="${esc(t.tasklistId)}">${esc(t.tasklist || 'Standaard takenlijst')}</option></select></dd>
       </dl>
       <h2 class="p-sub">Beschrijving</h2>
@@ -1392,6 +1432,55 @@ function renderPanel() {
     const sel = $('[data-field="tasklist"]', panel); if (!sel) return;
     sel.innerHTML = tasklistOptions(list, t.tasklistId);
   });
+}
+function projectOptions(t) {
+  const list = [...state.projects.values()];
+  if (t.projectId && !state.projects.has(t.projectId)) list.push({ id: t.projectId, name: t.projectName || 'Huidig project' });
+  return list.sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(p => `<option value="${esc(p.id)}"${p.id === t.projectId ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+}
+function showMoveBar(html) {
+  $('.confirm', panel)?.remove();
+  $('.p-head', panel).insertAdjacentHTML('afterend', `<div class="confirm" role="alertdialog" aria-label="Project wijzigen">${html}</div>`);
+  $('.confirm button', panel)?.focus();
+}
+function askMove(t, newPid) {
+  const target = state.projects.get(newPid)?.name || 'het gekozen project';
+  showMoveBar(`<p>Taak <b>${esc(t.name)}</b> verplaatsen naar <b>${esc(target)}</b>? Controleer daarna de takenlijst en de verantwoordelijken.</p><div><button class="btn small primary" data-act="move-yes" data-pid="${esc(newPid)}">Verplaatsen</button><button class="btn small" data-act="move-no">Annuleren</button></div>`);
+}
+function finishMove(old, nt, note) {
+  const i = state.tasks.findIndex(x => x.id === old.id);
+  const clean = Object.fromEntries(Object.entries(nt).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
+  const merged = { ...old, ...clean, projectId: nt.projectId || old.projectId };
+  if (i >= 0) state.tasks[i] = merged; else state.tasks.push(merged);
+  if (state.selectedId === old.id) state.selectedId = merged.id;
+  addProject(merged.projectId, merged.projectName, merged.projectColor);
+  weekCache.clear(); inflight.clear();
+  render(); if (state.selectedId === merged.id) renderPanel();
+  ensureProjectColor(merged.projectId);
+  toast(`Taak verplaatst naar ${state.projects.get(merged.projectId)?.name || 'het nieuwe project'}.${note ? ' ' + note : ''}`);
+}
+async function doMove(id, newPid) {
+  const t = task(id); if (!t) return;
+  const btn = $('[data-act="move-yes"]', panel); if (btn) { btn.disabled = true; btn.textContent = 'Bezig'; }
+  try {
+    const moved = await api.moveTask(t, newPid);
+    if (moved) { finishMove(t, moved, ''); return; }
+    const target = state.projects.get(newPid)?.name || 'het gekozen project';
+    showMoveBar(`<p>Zoho staat verplaatsen naar een ander project niet toe via deze koppeling. Je kunt een <b>kopie</b> laten maken in <b>${esc(target)}</b> en het origineel laten verwijderen. Reacties, tijdregistraties en bijlagen gaan dan <b>niet</b> mee. Verplaatsen in Zoho zelf neemt alles wel mee.</p><div><button class="btn small danger" data-act="copy-yes" data-pid="${esc(newPid)}">Kopie maken en origineel verwijderen</button>${t.link ? `<a class="btn small" href="${esc(t.link)}" target="_blank" rel="noopener">Openen in Zoho</a>` : ''}<button class="btn small" data-act="move-no">Annuleren</button></div>`);
+  } catch (e) { toast(`Verplaatsen is niet gelukt. ${e.message}`); renderPanel(); }
+}
+async function doCopy(id, newPid) {
+  const t = task(id); if (!t) return;
+  const btn = $('[data-act="copy-yes"]', panel); if (btn) { btn.disabled = true; btn.textContent = 'Bezig'; }
+  let res;
+  try { res = await api.copyTaskTo(t, newPid); }
+  catch (e) { toast(`Kopiëren is niet gelukt, het origineel is ongewijzigd. ${e.message}`); renderPanel(); return; }
+  try { await api.deleteTask(t); }
+  catch (e) {
+    state.tasks.push(res.task); weekCache.clear(); inflight.clear(); render(); renderPanel();
+    toast(`De kopie staat in het nieuwe project, maar het origineel kon niet worden verwijderd. ${e.message}`); return;
+  }
+  finishMove(t, res.task, res.note);
 }
 function syncPanel(id) {
   if (state.selectedId !== id || panel.hidden) return;
@@ -1552,6 +1641,9 @@ panel.addEventListener('click', e => {
     $('[data-act="delete-no"]', panel)?.focus();
   }
   if (act === 'delete-no') $('.confirm', panel)?.remove();
+  if (act === 'move-no') { $('.confirm', panel)?.remove(); const sel = $('[data-field="project"]', panel); if (sel && t) sel.value = t.projectId; }
+  if (act === 'move-yes' && t) doMove(t.id, e.target.closest('[data-act]').dataset.pid);
+  if (act === 'copy-yes' && t) doCopy(t.id, e.target.closest('[data-act]').dataset.pid);
   if (act === 'delete-yes' && t) deleteTask(t.id);
   if (act === 'toggle' && t) toggleComplete(t.id);
   if (act === 'comment') postComment();
@@ -1590,6 +1682,7 @@ panel.addEventListener('change', e => {
   const t = task(state.selectedId); if (!t) return;
   const f = e.target.dataset.field;
   if (f === 'due' || f === 'start' || f === 'priority') updateTask(t.id, { [f]: e.target.value });
+  if (f === 'project' && e.target.value && e.target.value !== t.projectId) { if (String(t.id).startsWith('tmp')) { e.target.value = t.projectId; toast('Wacht tot de taak is opgeslagen.'); } else askMove(t, e.target.value); }
   if (f === 'tasklist' && e.target.value && e.target.value !== t.tasklistId) {
     updateTask(t.id, { tasklistId: e.target.value, tasklist: e.target.selectedOptions[0]?.textContent || '' });
   }
@@ -1602,6 +1695,72 @@ panel.addEventListener('change', e => {
 });
 
 $('#scrim').addEventListener('click', closePanel);
+/* ---------- Rechtermuisknopmenu met snelle bewerkingen ---------- */
+let ctxEl = null;
+function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
+function nextMonday() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return iso(d); }
+function openCtx(t, x, y) {
+  closeCtx();
+  const today = iso(new Date()), tomorrow = iso(addDays(new Date(), 1));
+  const me = state.user, mine = !!me && t.owners.length === 1 && t.owners[0].id === me.id;
+  const item = (act, label, on, cls = '') => `<button type="button" role="menuitem" data-ctx="${act}" class="${(on ? 'on ' : '') + cls}">${esc(label)}</button>`;
+  const el = document.createElement('div'); el.className = 'ctx'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', 'Snel bewerken');
+  el.innerHTML = item('open', 'Openen')
+    + item('toggle', t.completed ? 'Markeren als niet voltooid' : 'Markeren als voltooid')
+    + '<hr><div class="h">Vervaldatum</div>'
+    + item('due:' + today, 'Vandaag', t.due === today) + item('due:' + tomorrow, 'Morgen', t.due === tomorrow) + item('due:' + nextMonday(), 'Volgende week maandag', t.due === nextMonday())
+    + item('date', 'Datum kiezen')
+    + '<hr><div class="h">Prioriteit</div>' + PRIORITIES.map(([v, l]) => item('prio:' + v, l, t.priority === v)).join('')
+    + '<hr><div class="h">Verantwoordelijke</div>'
+    + (me ? item('me', 'Aan mij toewijzen', mine) : '') + item('none', 'Niet toegewezen', !t.owners.length) + item('person', 'Andere persoon kiezen')
+    + '<hr>' + item('project', 'Project wijzigen')
+    + (t.link ? item('copy', 'Link kopiëren') + item('zoho', 'Openen in Zoho Projects') : '')
+    + '<hr>' + item('delete', 'Verwijderen', false, 'danger');
+  document.body.appendChild(el); ctxEl = el;
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  el.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  el.querySelector('button')?.focus();
+  el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-ctx]'); if (!b) return;
+    const act = b.dataset.ctx;
+    if (act === 'date') {
+      if (!$('input', el)) { b.insertAdjacentHTML('afterend', `<input type="date" value="${esc(t.due)}" aria-label="Vervaldatum">`); const inp = $('input', el); inp.onchange = () => { if (inp.value) { closeCtx(); updateTask(t.id, { due: inp.value }); } }; inp.focus(); }
+      return;
+    }
+    closeCtx();
+    if (act === 'open') openTask(t.id);
+    else if (act === 'toggle') toggleComplete(t.id);
+    else if (act.startsWith('due:')) updateTask(t.id, { due: act.slice(4) });
+    else if (act.startsWith('prio:')) updateTask(t.id, { priority: act.slice(5) });
+    else if (act === 'me' && me) setOwners(t, [me]);
+    else if (act === 'none') setOwners(t, []);
+    else if (act === 'person') { openTask(t.id); $('[data-act="owner-pick"]', panel)?.click(); }
+    else if (act === 'project') { openTask(t.id); const sel = $('[data-field="project"]', panel); sel?.focus(); try { sel?.showPicker?.(); } catch (x) { /* niet overal beschikbaar */ } }
+    else if (act === 'copy') navigator.clipboard?.writeText(t.link).then(() => toast('Link gekopieerd'), () => toast('Kopiëren is in dit venster niet toegestaan.'));
+    else if (act === 'zoho') window.open(t.link, '_blank', 'noopener');
+    else if (act === 'delete') { openTask(t.id); $('[data-act="delete"]', panel)?.click(); }
+  });
+  el.addEventListener('keydown', ev => {
+    const items = [...el.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeCtx(); }
+  });
+}
+grid.addEventListener('contextmenu', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const t = task(card.dataset.id); if (!t || String(t.id).startsWith('tmp')) return;
+  e.preventDefault();
+  const r = card.getBoundingClientRect();
+  openCtx(t, e.clientX || r.left + 24, e.clientY || r.top + 24);
+});
+document.addEventListener('mousedown', e => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); });
+document.addEventListener('contextmenu', e => { if (ctxEl && !e.target.closest('.card')) closeCtx(); });
+window.addEventListener('blur', closeCtx);
+window.addEventListener('resize', closeCtx);
+grid.addEventListener('scroll', closeCtx, true);
+
 /* Klikken naast het paneel sluit het ook (niet bij kaarten en knoppen, en niet als er nog een reactie klaarstaat) */
 document.addEventListener('click', e => {
   if (panel.hidden || !state.selectedId) return;
@@ -1653,6 +1812,7 @@ panel.addEventListener('click', e => {
 panel.addEventListener('keydown', e => { if (e.target.matches('.rt-link input') && e.key === 'Enter') { e.preventDefault(); rtLinkApply(); } });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if (ctxEl) { closeCtx(); return; }
   if (state.adding) { state.adding = null; render(); return; }
   if (!panel.hidden) closePanel();
 });
